@@ -22,7 +22,7 @@
 ## Week 4
 - Mon, Apr 20 — [Topic / Notes]
 - Wed, Apr 22 — [Topic / Notes]
-- Fri, Apr 24 — [Topic / Notes]
+- Fri, Apr 24 — Travis Crumley
 
 ## Week 5
 - Mon, Apr 27 — [Topic / Notes]

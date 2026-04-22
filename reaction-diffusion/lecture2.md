@@ -160,9 +160,13 @@ style: |
 
 You write rules. The computer makes the art.
 
-No painter, no sculptor — just a system running forward in time, producing patterns that **nobody explicitly programmed**. This is called *emergence*: complex behavior arising from simple rules.
+>A system running forward in time, producing patterns that **nobody explicitly programmed**. 
 
-Today we look at four systems. Each one is a tiny algorithm that produces visuals no human would ever draw by hand.
+This is called *emergence*: complex behavior arising from simple rules.
+
+---
+
+> Today we look at four systems. Each one is a tiny algorithm that produces visuals no human would ever draw by hand.
 
 ---
 
@@ -170,7 +174,9 @@ Today we look at four systems. Each one is a tiny algorithm that produces visual
 
 ## The Biology Angle
 
-Alan Turing — the father of computer science — proposed in 1952 that animal coat patterns (leopard spots, zebra stripes) emerge from **two chemicals reacting and diffusing** across skin cells. He was right. The equations are now called reaction-diffusion systems.
+Alan Turing proposed in 1952 that animal coat patterns (leopard spots, zebra stripes) emerge from **two chemicals reacting and diffusing** across skin cells. 
+
+>He was right. The equations are now called reaction-diffusion systems.
 
 
 ---
@@ -188,23 +194,7 @@ $$\Delta V = D_v \nabla^2 V + UV^2 - (F+k)V$$
 
 # The Idea
 
-The parameters **F** (feed rate) and **k** (kill rate) are tuning knobs. Change them and you get entirely different patterns — spots, stripes, coral, labyrinths.
-
----
-
-# The Laplacian
-
-The Laplacian $\nabla^2$ measures "how different a cell is from its neighbors." We compute it
-with a 5-point stencil using `np.roll` — a clean, vectorized way to shift the whole grid.
-
-```python
-def laplacian(Z):
-    return (
-        -4 * Z
-        + np.roll(Z, 1, axis=0) + np.roll(Z, -1, axis=0)
-        + np.roll(Z, 1, axis=1) + np.roll(Z, -1, axis=1)
-    )
-```
+The parameters **F** (feed rate) and **k** (kill rate) are tuning knobs. Change them and you get entirely different patterns: spots, stripes, coral, labyrinths.
 
 ---
 
@@ -219,7 +209,7 @@ def laplacian(Z):
 
 #### Mouse Interaction
 
-We can inject chemical V wherever the mouse is dragged — painting biology in real time.
+We can inject chemical V wherever the mouse is dragged: painting biology in real time.
 This is done via `matplotlib`'s `mpl_connect` event system.
 
 ---
@@ -237,11 +227,7 @@ That's it. From this you get flocking, predator-prey dynamics, and alien ecosyst
 
 # The Physics (simplified)
 
-For each pair of particles, compute a force based on distance and a user-defined attraction table. 
-
-Force is repulsive at very short range (prevents collapse), attractive at medium range (determined by the matrix), and zero at long range (for efficiency).
-
-No gravity. No rigid body physics. Just pairwise forces, integrated with Euler's method.
+For each pair of particles, **compute a force based on distance and a user-defined attraction table**. 
 
 ```python
 # Attraction matrix: rows = actor, cols = target
@@ -249,7 +235,7 @@ No gravity. No rigid body physics. Just pairwise forces, integrated with Euler's
 attraction = np.random.uniform(-1, 1, (NUM_COLORS, NUM_COLORS))
 ```
 
-The emergent behavior entirely depends on the random matrix — each run is a different universe.
+The emergent behavior entirely depends on the random matrix: each run is a different universe of forces.
 
 ---
 
@@ -257,39 +243,18 @@ The emergent behavior entirely depends on the random matrix — each run is a di
 
 ## Deterministic but Unpredictable
 
-The double pendulum is the canonical example of *deterministic chaos*. Given exact initial
-conditions, it follows Newton's laws perfectly. But change the starting angle by
-**0.0001 degrees** and the trajectory diverges completely after ~10 seconds.
+The double pendulum is the canonical example of *deterministic chaos*. Given exact initial conditions, it follows Newton's laws perfectly. But change the starting angle by **0.0001 degrees** and the trajectory diverges completely after ~10 seconds.
 
-We exploit this: launch dozens of pendulums with nearly identical starting angles and plot
-their trails. The divergence itself becomes the art.
-
----
-
-# The Math
-
-The equations of motion are derived from the Lagrangian. They're messy — we integrate them with a simple Euler step:
-
-```python
-# α1, α2: angular accelerations (derived from Lagrangian mechanics)
-dθ1 += α1 * dt
-dθ2 += α2 * dt
-θ1  += dθ1 * dt
-θ2  += dθ2 * dt
-```
-
-The key insight: **we don't need to understand the full derivation to use the result**.
-We implement the known equations and watch the chaos emerge.
+>We exploit this: launch dozens of pendulums with nearly identical starting angles and plot their trails. The divergence itself becomes the art.
 
 ---
 
 # Generative Galaxy
 
-## Spiral Structure from Gravity? Not Quite.
+## Spiral Structure from Gravity?
 
-Real galaxy spiral arms don't come from stars orbiting together — they're *density waves*.
-Our simulation is artistic, not physically accurate: we place stars on perturbed logarithmic
-spirals and let them drift, producing the *feel* of a galaxy.
+
+Our simulation is artistic, not physically accurate: we place stars on perturbed logarithmic spirals and let them drift, producing the *feel* of a galaxy.
 
 ---
 
@@ -308,7 +273,6 @@ y = r * np.sin(theta + arm_offset) + noise
 ```
 
 The result looks like a galaxy even though no gravitational simulation is happening.
-**Appearance, not accuracy** — a legitimate artistic choice.
 
 ---
 
@@ -323,31 +287,10 @@ All four models share a deep structure:
 | Double Pendulum | Newtonian physics | Fractal chaos trails |
 | Galaxy | Spiral geometry + noise | Cosmic structure |
 
-In each case, **the programmer does not draw the output**. They define a process and press play.
+In each case, **we do not draw the output**. We define a process and press play.
 
-This is what separates generative art from digital painting: the artist designs the *system*,
-not the *image*.
-
----
-
-# Art Portfolio
-
-Each model you build this week could be a portfolio piece. Think about:
-- What parameter makes it yours?
-- What story does this piece tell?
-- Could you combine two models? (Reaction-diffusion texture on a galaxy shape? Particle life with pendulum trails?)
-
-The creative decision is yours! The math is the paintbrush.
+This is what separates generative art from digital painting: the artist designs the *system*, not the *image*.
 
 ---
 
-### References
-
-- Turing, A. (1952). *The Chemical Basis of Morphogenesis.* Philosophical Transactions of the Royal Society B.
-- Pearson, J. (1993). *Complex Patterns in a Simple System.* Science, 261(5118).
-- Lorenz, E. (1963). *Deterministic Nonperiodic Flow.* Journal of Atmospheric Sciences.
-- [Reaction-Diffusion parameter explorer](https://mrob.com/pub/comp/xmorphia/)
-
----
-
-# Lab: 
+### Lab! https://github.com/abuach/108students/blob/main/labs/lab2.md
