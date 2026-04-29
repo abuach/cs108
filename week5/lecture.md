@@ -2,98 +2,152 @@
 marp: true
 theme: default
 paginate: true
+backgroundColor: #ffffff
+color: #1e1e2e
 style: |
-  :root {
-    --color-bg: #1e1e2e;
-    --color-fg: #cdd6f4;
-    --color-accent: #89b4fa;
-    --color-accent2: #a6e3a1;
-    --color-accent3: #f38ba8;
-    --color-muted: #6c7086;
-    --color-surface: #313244;
-  }
   section {
-    background: var(--color-bg);
-    color: var(--color-fg);
-    font-family: 'Segoe UI', Arial, sans-serif;
-    padding: 48px 64px;
+    font-family: 'Segoe UI', sans-serif;
+    padding: 50px 60px;
   }
   h1 {
-    color: var(--color-accent);
+    color: #7c3aed;
     font-size: 2em;
-    border-bottom: 2px solid var(--color-accent);
-    padding-bottom: 12px;
+    border-bottom: 3px solid #7c3aed;
+    padding-bottom: 10px;
   }
   h2 {
-    color: var(--color-accent);
+    color: #2563eb;
     font-size: 1.5em;
   }
-  h3 {
-    color: var(--color-accent2);
-    font-size: 1.15em;
-    margin-bottom: 4px;
-  }
   code {
-    background: var(--color-surface);
-    color: var(--color-accent2);
-    border-radius: 4px;
+    background: #f3f4f6;
+    border-radius: 6px;
     padding: 2px 6px;
-    font-size: 0.92em;
   }
   pre {
-    background: var(--color-surface);
-    border-left: 4px solid var(--color-accent);
-    border-radius: 6px;
-    padding: 20px 24px;
+    background: #f3f4f6;
+    border-left: 4px solid #7c3aed;
+    border-radius: 8px;
+    padding: 20px;
   }
   pre code {
-    background: none;
+    background: transparent;
     padding: 0;
+    color: #1e1e2e;
     font-size: 0.85em;
-    color: var(--color-fg);
   }
-  ul, ol {
-    margin-top: 8px;
+  .highlight {
+    color: #16a34a;
+    font-weight: bold;
   }
-  li {
-    margin-bottom: 10px;
-    line-height: 1.5;
+  section.lead h1 {
+    font-size: 2.8em;
+    text-align: center;
+    border: none;
   }
-  strong {
-    color: var(--color-accent2);
+  section.lead p {
+    text-align: center;
+    font-size: 1.2em;
+    color: #2563eb;
   }
-  em {
-    color: var(--color-accent3);
+  section.question h1 {
+    font-size: 1.6em;
+    text-align: center;
+    border: none;
+    color: #b45309;
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.9em;
-  }
-  th {
-    background: var(--color-surface);
-    color: var(--color-accent);
-    padding: 10px 14px;
-    text-align: left;
-  }
-  td {
-    padding: 8px 14px;
-    border-bottom: 1px solid var(--color-surface);
-  }
-  section.title {
+  section.question {
+    background: #ffffff;
     display: flex;
     flex-direction: column;
     justify-content: center;
+    align-items: center;
+    text-align: center;
   }
-  section.title h1 {
+  section.question p {
+    font-size: 1.15em;
+    color: #2563eb;
+    max-width: 75%;
+  }
+  section.divider h1 {
     font-size: 2.4em;
+    text-align: center;
     border: none;
+    color: #7c3aed;
   }
-  section.title p {
-    color: var(--color-muted);
-    font-size: 1em;
-    margin-top: 8px;
+  section.divider {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
   }
+  section.divider p {
+    color: #2563eb;
+    font-size: 1.2em;
+  }
+  ul li {
+    margin-bottom: 10px;
+    line-height: 1.5;
+  }
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 30px;
+  }
+  .box {
+    background: #f3f4f6;
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .callout {
+    background: #f9fafb;
+    border-left: 4px solid #f43f5e;
+    border-radius: 6px;
+    padding: 15px 20px;
+    margin-top: 20px;
+  }
+  .success {
+    background: #f9fafb;
+    border-left: 4px solid #16a34a;
+    border-radius: 6px;
+    padding: 15px 20px;
+    margin-top: 20px;
+  }
+  .hljs-string, .hljs-doctag { color: #16a34a; }
+  .hljs-number, .hljs-literal { color: #d97706; }
+  .hljs-keyword, .hljs-built_in { color: #7c3aed; }
+  .hljs-comment { color: #6b7280; font-style: italic; }
+  .hljs-title, .hljs-attr { color: #0284c7; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+  }
+  th {
+    background: #7c3aed;
+    color: #ffffff;
+    font-weight: bold;
+    padding: 10px 16px;
+    text-align: left;
+  }
+  td {
+    background: #f3f4f6;
+    color: #1e1e2e;
+    padding: 9px 16px;
+    border-bottom: 1px solid #e5e7eb;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:nth-child(even) td { background: #e5e7eb; }
+  blockquote {
+    background: #f9fafb;
+    border-left: 4px solid #f43f5e;
+    border-radius: 6px;
+    padding: 15px 20px;
+    margin-top: 20px;
+    color: #1e1e2e;
+  }
+  blockquote p { margin: 0; }
 ---
 
 <!-- _class: title -->
@@ -113,7 +167,7 @@ A Python library that gives you three things:
 - A **surface** (grid of pixels) to draw on
 - An **event system** to respond to input
 
-That's it. Everything else — games, simulations, generative art — you build yourself.
+Everything else: games, simulations, generative art — you build yourself.
 
 ---
 
@@ -134,7 +188,7 @@ Each pixel has an `(x, y)` coordinate
 
 **Origin is top-left. Y increases downward.**
 
-This trips people up — it's the opposite of math class.
+This usually trips people up — it's the opposite of math class.
 
 ---
 
@@ -207,7 +261,7 @@ while True:
     clock.tick(60)                 # cap at 60 FPS
 ```
 
-This is the foundation. Every lab program starts here.
+This is the foundation. Every `pygame` program starts here.
 
 ---
 
@@ -274,9 +328,6 @@ class Particle:
         self.x    += self.vx
         self.y    += self.vy
         self.life -= 0.02
-
-    def is_dead(self):
-        return self.life <= 0
 ```
 
 ---
@@ -303,7 +354,6 @@ for p in particles:
     p.draw(screen)
 ```
 
-The list shrinks and grows automatically. No manual bookkeeping.
 
 ---
 
@@ -326,25 +376,7 @@ This one change turns a particle system into generative art.
 
 ---
 
-## Emergence, Again
-
-The particle toy you'll build today has:
-
-- ~10 lines of physics
-- ~10 lines of drawing
-- ~10 lines of input
-
-The output looks like **nebulae, fire, aurora**
-
-Nobody programmed those. They *emerged* from simple rules running fast.
-
-Same principle as reaction-diffusion, particle life, double pendulum.
-
-**The pattern: simple rules + time = complexity**
-
----
-
-## What You're Building Today
+## Lab Today
 
 | Part | Concept |
 |------|---------|
@@ -352,12 +384,10 @@ Same principle as reaction-diffusion, particle life, double pendulum.
 | 2 | Movement, bounce, keyboard, mouse |
 | 3 | Particle class, spawning, trails |
 | 4 | Attractor force, color modes, gravity |
-| 5 | Full toy + portfolio screenshot |
 
 ---
 
 <!-- _class: title -->
 
-# Let's build something
-
-*open a new file and type the skeleton from slide 7*
+# LAB 4!
+## https://github.com/abuach/108students/tree/main/labs

@@ -4,6 +4,10 @@
 
 ---
 
+## Submission 
+
+> Submit only [OBSERVE] questions. Do not submit [REFLECT]s!!
+
 ## Overview
 
 Pygame is a Python library for making interactive graphics and games. Under the hood it
@@ -17,7 +21,7 @@ mouse and keyboard.
 **Install once:**
 
 ```bash
-pip install pygame
+uv add pygame
 ```
 
 ---
@@ -57,8 +61,7 @@ while True:
 
 Save this as `lab_pygame.py` and run it. You should see a dark window.
 
-**[OBSERVE]** The loop has three numbered sections. In plain English, what does each section
-do? Why do you think they have to happen in that order?
+**[OBSERVE]** The loop has three numbered sections. In plain English, what does each section do? Why do you think they have to happen in that order?
 
 &nbsp;
 
@@ -85,7 +88,7 @@ pygame.draw.rect(screen, (166, 227, 161), (100, 100, 120, 80))
 pygame.draw.line(screen, (243, 139, 168), (0, 0), (800, 600), 2)
 ```
 
-**[OBSERVE]** The coordinate `(0, 0)` is the **top-left** corner. The line goes from `(0,0)`
+**[REFLECT]** The coordinate `(0, 0)` is the **top-left** corner. The line goes from `(0,0)`
 to `(800, 600)`. Where does it go? Does the y-axis point up or down in Pygame?
 
 &nbsp;
@@ -107,8 +110,8 @@ Try changing the circle color to each of these and observe:
 (0,   0,   0  )   # ?
 ```
 
-**[OBSERVE]** Fill in what color each tuple produces. What does `(255, 255, 0)` look like?
-Can you predict it from the R, G, B values before running it?
+**[REFLECT]** Think what color each tuple produces. What does `(255, 255, 0)` look like?
+Can you predict it from the R, G, B values before running it? Read this: https://en.wikipedia.org/wiki/RGB_color_model 
 
 &nbsp;
 
@@ -123,7 +126,7 @@ Can you predict it from the R, G, B values before running it?
 Replace your `# Update state` section with this:
 
 ```python
-# at the top of the file, outside the loop:
+# at the top of the file, outside the while loop:
 x, y   = 400, 300
 vx, vy = 3, 2
 
@@ -149,8 +152,8 @@ in your head — why does negating `vx` cause a bounce?
 
 &nbsp;
 
-**[OBSERVE]** Change `vx, vy = 3, 2` to `vx, vy = 3, 3`. What changes about the path?
-Try `vx, vy = 4, 2`. Describe the pattern.
+**[REFLECT]** Change `vx, vy = 3, 2` to `vx, vy = 3, 3`. What changes about the path?
+Try `vx, vy = 4, 2`.
 
 &nbsp;
 
@@ -174,7 +177,7 @@ x = max(0, min(WIDTH,  x))
 y = max(0, min(HEIGHT, y))
 ```
 
-**[OBSERVE]** `pygame.key.get_pressed()` runs every frame. How is this different from
+**[REFLECT]** `pygame.key.get_pressed()` runs every frame. How is this different from
 handling a `KEYDOWN` event? What would happen if movement only triggered on `KEYDOWN`?
 
 &nbsp;
@@ -196,7 +199,7 @@ And draw a second circle that follows the mouse:
 pygame.draw.circle(screen, (166, 227, 161), (mx, my), 15)
 ```
 
-**[OBSERVE]** Move the mouse quickly. Does the green circle keep up perfectly? Now hold the
+**[TASK]** Move the mouse quickly. Does the green circle keep up perfectly? Now hold the
 left mouse button (`pressed[0]`). Add a print statement that fires only when the button is
 held:
 
@@ -290,13 +293,13 @@ for p in particles:
 Run it. Click on the window.
 
 **[OBSERVE]** Describe what happens when you click. Where do the particles go and why?
-Trace through `__init__` — what determines the direction each particle travels?
+Look through `__init__` — what determines the direction each particle travels?
 
 &nbsp;
 
 &nbsp;
 
-**[OBSERVE]** What does `self.life -= self.decay` do over time? What happens to a particle
+**[REFLECT]** What does `self.life -= self.decay` do over time? What happens to a particle
 when `life` reaches 0?
 
 &nbsp;
@@ -316,7 +319,7 @@ if pygame.mouse.get_pressed()[0]:
 ```
 
 **[OBSERVE]** How does the behavior change? What is the maximum number of particles alive
-at once? What controls that ceiling?
+at once? What controls that?
 
 &nbsp;
 
@@ -335,7 +338,7 @@ fade.fill((30, 30, 46))
 screen.blit(fade, (0, 0))
 ```
 
-**[OBSERVE]** What do you see now when you move the mouse? Why does a low alpha value
+**[REFLECT]** What do you see now when you move the mouse? Why does a low alpha value
 produce trails instead of erasing?
 
 &nbsp;
@@ -459,73 +462,10 @@ What kind of natural system does zero-gravity mode remind you of?
 
 ---
 
-## Part 5: Putting It Together
-
-Here is the complete control scheme for your finished toy. Add any missing pieces:
-
-| Input | Action |
-|---|---|
-| Left mouse (hold) | Spawn particles |
-| Right mouse (hold) | Attract particles to cursor |
-| Space | Cycle color mode |
-| G | Toggle gravity |
-| R | Clear screen |
-| Escape | Quit |
-
-Add the clear and quit controls:
-
-```python
-if event.type == pygame.KEYDOWN:
-    if event.key == pygame.K_r:
-        particles.clear()
-        screen.fill((30, 30, 46))
-    if event.key == pygame.K_ESCAPE:
-        pygame.quit()
-        sys.exit()
-```
-
-**[OBSERVE]** Spend 5 minutes just playing with the toy. Try combining right-click attract
-with left-click spawn. Try toggling gravity mid-trail. Describe the most interesting
-behavior you found and what combination of inputs produced it.
-
-&nbsp;
-
-&nbsp;
-
-&nbsp;
-
----
-
 ## Reflection
-
-**[REFLECT]** Every particle is an independent object running the same `update()` method.
-Nobody programmed the swirling trails or the comet-like arcs — they emerged from simple
-rules. How does this connect to the reaction-diffusion and particle life simulations from
-the generative art lab?
-
-&nbsp;
-
-&nbsp;
 
 **[REFLECT]** The game loop runs 60 times per second. If `update()` is slow (e.g. you have
 10,000 particles), what do you think happens to the experience? What would you do about it?
-
-&nbsp;
-
-&nbsp;
-
----
-
-## Portfolio Submission
-
-Take a screenshot of the most visually interesting moment you produce with the toy.
-(`pygame.image.save(screen, "my_piece.png")` — add this inside the `K_r` block or bind it
-to a new key.)
-
-**Describe your piece** — what inputs produced it, what it reminds you of, and one thing
-you would add if you had more time.
-
-&nbsp;
 
 &nbsp;
 

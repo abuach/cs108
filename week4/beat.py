@@ -155,5 +155,5 @@ sd.play(mix, SR)
 sd.wait()
 
 # Save
-write("beat.wav", SR, mix)
-print("Saved beat.wav")
+# write("beat.wav", SR, mix)
+# print("Saved beat.wav")

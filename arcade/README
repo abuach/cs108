@@ -1,0 +1,46 @@
+# Particle Simulator — Setup
+
+## Install
+
+```bash
+pip install arcade numpy
+# or, if you want MPS acceleration later:
+pip install arcade numpy torch torchvision --index-url https://download.pytorch.org/whl/cpu
+```
+
+## Run
+
+```bash
+python particle_sim.py
+```
+
+## Controls
+
+| Key | Action |
+|-----|--------|
+| `ESC` | Quit |
+| `R` | Reset all particles |
+| `SPACE` | Randomize force matrix (new emergent behavior) |
+
+## Scaling guide (Apple Silicon)
+
+| Chip | Recommended N | Notes |
+|------|--------------|-------|
+| M1   | 300,000 | Use S=800 sample size |
+| M2 Pro | 700,000 | Default settings fine |
+| M3 Max | 1,200,000 | Increase S=2000 |
+
+Tune `NUM_PARTICLES` and `S` (sample size in `update_physics`) together.
+
+## Complexity summary
+
+| Operation | Time | Space |
+|-----------|------|-------|
+| `ParticleState.__init__` | O(N) | O(N) |
+| `update_physics` | O(N·S) | O(N·S) for broadcast arrays |
+| Force matrix lookup | O(N·S) | O(K²) |
+| `build_point_buffers` | O(N) | O(N) |
+| `GLParticleRenderer.draw` | O(N) | O(N) VBO |
+| Motion blur overlay | O(1) | O(1) |
+
+S = sample size (~1000–2000), K = number of types (5), N = particle count.
