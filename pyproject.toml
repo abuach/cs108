@@ -10,10 +10,22 @@ dependencies = [
     "diffusers>=0.37.1",
     "matplotlib>=3.10.8",
     "numpy>=2.4.4",
+    "pandas>=3.0.2",
     "pygame>=2.6.1",
+    "pyopengl>=3.1.10",
+    "pyqt6>=6.11.0",
     "scipy>=1.17.1",
     "sounddevice>=0.5.5",
+    "streamlit>=1.57.0",
     "torch>=2.11.0",
     "torchvision>=0.26.0",
     "transformers>=5.5.4",
+    "ursina>=8.3.0",
+    "vispy>=0.16.1",
+    "vpython>=7.6.5",
+]
+
+[tool.uv.workspace]
+members = [
+    "aframe",
 ]

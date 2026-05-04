@@ -19,7 +19,8 @@ interactive controls.
 **Install once:**
 
 ```bash
-pip install streamlit matplotlib numpy pandas
+# run uv init if you need a new env
+uv add streamlit matplotlib numpy pandas
 ```
 
 **Run any Streamlit app:**
@@ -63,17 +64,11 @@ Run it:
 streamlit run app.py
 ```
 
-**[OBSERVE]** What appears in the browser? Now add this line and save the file:
+**[OBSERVE]** What appears in the browser? Now add this line and save the file, and resfresh the page:
 
 ```python
 st.write("I just added a line.")
 ```
-
-**[OBSERVE]** What happened in the browser when you saved? Did you have to refresh?
-
-&nbsp;
-
-&nbsp;
 
 ### 1B — Text Elements
 
@@ -118,14 +113,7 @@ if agree:
 ```
 
 **[OBSERVE]** Move the slider. What happens to the text below it? Trace through the
-script mentally — what line produces that text, and when does it run?
-
-&nbsp;
-
-&nbsp;
-
-**[OBSERVE]** Leave the name field empty. What does `f"Hello, !"` look like? How would
-you guard against that in code?
+script mentally, what line produces that text, and how is the age range bounded?
 
 &nbsp;
 

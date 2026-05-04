@@ -42,7 +42,7 @@
 ## Week 8
 - Mon, May 18 — [Topic / Notes]
 - Wed, May 20 — [Topic / Notes]
-- Fri, May 22 — [Topic / Notes]
+- Fri, May 22 — John Dodd
 
 ## Week 9
 - Mon, May 25 — **Memorial Day (No Class)**  
