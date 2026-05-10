@@ -20,3 +20,23 @@ Here are topics that fit the CS 108 vibe and work well in the observation-based 
 - **Neural style transfer** — apply the "style" of one image to another using a pretrained VGG. Connects to the SD lab conceptually.
 
 The strongest candidates for CS 108 specifically, given your "games & creative coding / AI front and center / 3D & immersive" pillars, are probably **cellular automata** (low floor, deep ceiling), **fractals** (pure math beauty), and **face filters** (instant engagement, real-time feedback). Any of those worth building out?
+
+
+---
+
+# Music Part 2
+- Live audio visualizer — pyaudio + FFT → real-time frequency bars that react to music or mic input. Always gets a reaction.
+- Algorithmic music with mido — generate MIDI from rules (scales, randomness, fractals). Students compose by writing code.
+
+# Huh?
+- Cellular automata — Conway's Game of Life, then Brian's Brain, then their own rules. Surprisingly deep.
+
+
+# Daily Dose of Internet
+- Live Twitter/Reddit scraper → word cloud — pull recent posts on a topic, visualize frequency. praw + wordcloud.
+- Wikipedia graph — pick any topic, follow links N levels deep, draw the graph with networkx. Beautiful and surprising.
+
+# Math made visual
+- Mandelbrot / Julia set explorer — zoom into infinite complexity. Students pick their own color map.
+- Fourier drawing machine — draw any shape with rotating circles (epicycles). The math behind MP3, JPEG, MRI. Genuinely magical to watch.
+- Strange attractors — Lorenz, Rössler — plot the trajectory, color by speed. Chaos theory in 20 lines.
