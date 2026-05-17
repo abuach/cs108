@@ -4,6 +4,12 @@
 
 ---
 
+## Submission 
+
+> Submit only [OBSERVE] questions. Do not submit [REFLECT]s!!
+
+---
+
 ## Overview
 
 In the first sound lab you built sound from math — sine waves, envelopes, effects.
@@ -53,8 +59,8 @@ We will load an audio file, chunk it into frames, and animate the FFT of each fr
 
 ### The Code
 
-Save this as `visualizer.py`. You will need any `.wav` file — find one or export one
-from your music app.
+Save this as `visualizer.py`. You will need any `.wav` file — find one or grab one
+from https://github.com/abuach/soundlab.
 
 ```python
 import numpy as np
@@ -70,47 +76,48 @@ if len(sys.argv) < 2:
 
 sr, data = read(sys.argv[1])
 
-# Flatten to mono if stereo
+# Flatten to mono
 if data.ndim == 2:
     data = data.mean(axis=1)
 data = data.astype(np.float32)
-data /= np.max(np.abs(data))
+data /= np.max(np.abs(data)) + 1e-9
 
 # ── Settings ──────────────────────────────────────────────────────────────────
 WIDTH, HEIGHT = 900, 500
-NUM_BARS      = 64          # number of frequency bars
-FRAME_SIZE    = 2048        # samples per FFT frame
-HOP           = 512         # samples to advance per frame
+NUM_BARS      = 64
+FRAME_SIZE    = 2048
 FPS           = 60
-BAR_COLOR     = (137, 180, 250)
 BG_COLOR      = (30, 30, 46)
 PEAK_COLOR    = (243, 139, 168)
+peak_decay    = 0.97
 
-# ── Pygame setup ──────────────────────────────────────────────────────────────
+# ── Pygame + mixer ────────────────────────────────────────────────────────────
 pygame.init()
-pygame.mixer.init(frequency=sr, size=-16, channels=1, buffer=512)
+
+# Always init as stereo — duplicate mono to satisfy pygame no matter what
+pygame.mixer.init(frequency=sr, size=-16, channels=2, buffer=2048)
+
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
 pygame.display.set_caption("FFT Visualizer")
 clock  = pygame.time.Clock()
 font   = pygame.font.SysFont("monospace", 13)
 
-# Convert to 16-bit PCM for pygame mixer
-pcm = (data * 32767).astype(np.int16)
-sound = pygame.sndarray.make_sound(pcm)
+# Build stereo array regardless of source
+pcm        = (data * 32767).astype(np.int16)
+pcm_stereo = np.column_stack([pcm, pcm])
+sound      = pygame.sndarray.make_sound(pcm_stereo)
 sound.play()
 start_tick = pygame.time.get_ticks()
 
-# ── Peak hold ─────────────────────────────────────────────────────────────────
-peaks      = np.zeros(NUM_BARS)
-peak_decay = 0.97
+# ── Spectrum ──────────────────────────────────────────────────────────────────
+peaks = np.zeros(NUM_BARS)
 
 def get_spectrum(sample_pos):
     chunk = data[sample_pos : sample_pos + FRAME_SIZE]
     if len(chunk) < FRAME_SIZE:
         chunk = np.pad(chunk, (0, FRAME_SIZE - len(chunk)))
-    window  = chunk * np.hanning(FRAME_SIZE)
-    fft_out = np.abs(rfft(window))
-    # Group FFT bins into NUM_BARS using log spacing
+    window   = chunk * np.hanning(FRAME_SIZE)
+    fft_out  = np.abs(rfft(window))
     freqs     = np.logspace(np.log10(20), np.log10(sr / 2), NUM_BARS + 1)
     bin_freqs = np.linspace(0, sr / 2, len(fft_out))
     bars = np.zeros(NUM_BARS)
@@ -119,7 +126,6 @@ def get_spectrum(sample_pos):
         hi = np.searchsorted(bin_freqs, freqs[i + 1])
         if hi > lo:
             bars[i] = np.mean(fft_out[lo:hi])
-    # Normalize
     bars = np.log1p(bars)
     if bars.max() > 0:
         bars /= bars.max()
@@ -134,14 +140,12 @@ while True:
             if event.key == pygame.K_ESCAPE:
                 pygame.quit(); sys.exit()
 
-    elapsed_ms  = pygame.time.get_ticks() - start_tick
-    sample_pos  = int((elapsed_ms / 1000) * sr)
+    elapsed_ms = pygame.time.get_ticks() - start_tick
+    sample_pos = int((elapsed_ms / 1000) * sr)
     if sample_pos >= len(data):
         pygame.quit(); sys.exit()
 
-    bars = get_spectrum(sample_pos)
-
-    # Update peaks
+    bars  = get_spectrum(sample_pos)
     peaks = np.where(bars > peaks, bars, peaks * peak_decay)
 
     screen.fill(BG_COLOR)
@@ -149,26 +153,23 @@ while True:
     bar_w   = WIDTH // NUM_BARS
     padding = 2
     for i, (bar, peak) in enumerate(zip(bars, peaks)):
-        x      = i * bar_w
-        bh     = int(bar  * (HEIGHT - 60))
-        ph     = int(peak * (HEIGHT - 60))
-
-        # Bar fill — color shifts with height
-        r = int(137 + (243 - 137) * bar)
-        g = int(180 - 100 * bar)
-        b = int(250 - 100 * bar)
+        x  = i * bar_w
+        bh = int(bar  * (HEIGHT - 60))
+        ph = int(peak * (HEIGHT - 60))
+        r  = int(137 + (243 - 137) * bar)
+        g  = int(180 -  100        * bar)
+        b  = int(250 -  100        * bar)
         pygame.draw.rect(screen, (r, g, b),
                          (x + padding, HEIGHT - bh - 30,
                           bar_w - padding * 2, bh))
-        # Peak dot
         pygame.draw.rect(screen, PEAK_COLOR,
                          (x + padding, HEIGHT - ph - 34,
                           bar_w - padding * 2, 4))
 
-    # Time display
     secs = elapsed_ms // 1000
-    txt  = font.render(f"{secs//60:02d}:{secs%60:02d}  |  {NUM_BARS} bands  "
-                       f"|  ESC to quit", True, (108, 112, 134))
+    txt  = font.render(
+        f"{secs//60:02d}:{secs%60:02d}  |  {NUM_BARS} bands  |  ESC to quit",
+        True, (108, 112, 134))
     screen.blit(txt, (10, 10))
 
     pygame.display.flip()
@@ -181,24 +182,16 @@ Run it:
 python visualizer.py my_song.wav
 ```
 
-**[OBSERVE]** Watch the bars during a quiet section versus a loud section. Which bars
+**[OBSERVE1]** Watch the bars during a quiet section versus a loud section. Which bars
 move the most? Are they on the left (low frequencies) or the right (high frequencies)?
 
 &nbsp;
 
 &nbsp;
 
-**[OBSERVE]** The bars use **logarithmic** frequency spacing — the same spacing your ear
-uses. Change `np.logspace` to `np.linspace` on the `freqs` line. How does the visualizer
-look different? Which version looks more like the visualizers you've seen in music apps?
 
-&nbsp;
-
-&nbsp;
-
-**[OBSERVE]** The pink dots above the bars are **peak hold** indicators — they stay at the
+**[OBSERVE2]** The pink dots above the bars are **peak hold** indicators — they stay at the
 highest recent value and decay slowly. Change `peak_decay = 0.97` to `0.5`. What changes?
-What does peak hold tell you that the bars alone don't?
 
 &nbsp;
 
@@ -296,14 +289,14 @@ while pygame.mixer.music.get_busy():
     pygame.time.Clock().tick(10)
 ```
 
-**[OBSERVE]** Run the script several times without changing anything. Does it sound the
+**[OBSERVE3]** Run the script several times without changing anything. Does it sound the
 same each time? What part of the code introduces variation?
 
 &nbsp;
 
 &nbsp;
 
-**[OBSERVE]** Change `bpm=130` to `bpm=60`. Then try `bpm=220`. How does the character
+**[OBSERVE4]** Change `bpm=130` to `bpm=60`. Then try `bpm=220`. How does the character
 of the melody change beyond just speed?
 
 &nbsp;
@@ -338,27 +331,14 @@ def compose_fractal(base_notes, depth=3, bpm=100):
     return "fractal.mid"
 
 path = compose_fractal([60, 64, 67, 72], depth=3, bpm=80)
-pygame.mixer.init()
-pygame.mixer.music.load(path)
-pygame.mixer.music.play()
-while pygame.mixer.music.get_busy():
-    pygame.time.Clock().tick(10)
 ```
 
-**[OBSERVE]** Try `depth=1`, `depth=2`, `depth=3`. How does the structure change?
-At depth 3, can you hear the repeating motif at different time scales?
+**[OBSERVE5]** Try `depth=1`, `depth=2`, `depth=3`. How does the structure change?
 
 &nbsp;
 
 &nbsp;
 
-**[REFLECT]** The fractal melody is generated by a recursive function — the same pattern
-at `depth=3` contains the pattern from `depth=2` which contains `depth=1`. What other
-things in nature or art have this self-similar, nested structure?
-
-&nbsp;
-
-&nbsp;
 
 ---
 
@@ -443,14 +423,7 @@ print("Bossa nova (3,16) — Brazilian")
 play_euclidean(3, 16, bpm=100, freq=160)
 ```
 
-**[OBSERVE]** Look at the printed patterns. For E(3,8) the pattern is `[1,0,0,1,0,0,1,0]`.
-Are the 1s distributed as evenly as possible? Count the gaps between them.
-
-&nbsp;
-
-&nbsp;
-
-**[OBSERVE]** Play E(4,4) — four beats in four slots. What do you hear? Play E(1,8).
+**[OBSERVE6]** Play E(4,4) — four beats in four slots. What do you hear? Play E(1,8).
 What do you hear? What do these two extremes tell you about what the algorithm is doing?
 
 &nbsp;
@@ -478,7 +451,7 @@ for t in threads:
     t.join()
 ```
 
-**[OBSERVE]** Each layer has a different Euclidean pattern. Does the combination sound
+**[OBSERVE7]** Each layer has a different Euclidean pattern. Does the combination sound
 like a drumbeat you might hear in real music? What happens if you change the middle layer
 to E(4,8)?
 
@@ -595,30 +568,16 @@ while pygame.mixer.music.get_busy():
     pygame.time.Clock().tick(10)
 ```
 
-**[OBSERVE]** Look at the grid visualization. Identify a region where many cells are
-alive (bright). What does the music sound like at that moment in the playback?
 
-&nbsp;
-
-&nbsp;
-
-**[OBSERVE]** Change `seed=42` to `seed=0`, `seed=1`, `seed=7`. Each produces a
+**[OBSERVE8]** Change `seed=42` to `seed=0`, `seed=1`, `seed=7`. Each produces a
 completely different piece. Run the same seed twice — do you get the same music?
 
 &nbsp;
 
 &nbsp;
 
-**[OBSERVE]** Change the density threshold from `> 0.7` to `> 0.5` (denser start) and
+**[OBSERVE9]** Change the density threshold from `> 0.7` to `> 0.5` (denser start) and
 `> 0.9` (sparse start). How does starting density affect the music after 64 steps?
-
-&nbsp;
-
-&nbsp;
-
-**[REFLECT]** Nobody told the Game of Life to make music. Nobody told it what notes to
-play or when. The music emerged from a grid of alive/dead cells following two rules.
-How does this connect to the other emergent systems you've built this quarter?
 
 &nbsp;
 
@@ -743,7 +702,6 @@ Example of valid output:
 [{"note":60,"duration":0.4,"velocity":80},{"note":62,"duration":0.3,"velocity":70}]"""
 
 def ask_ollama(prompt):
-    print(f"Asking Ollama: {prompt}")
     response = client.chat(
         model="llama3.2",
         messages=[
@@ -758,19 +716,54 @@ def parse_json(text):
     match = re.search(r"\[.*\]", text, re.DOTALL)
     if not match:
         raise ValueError(f"No JSON array found in:\n{text}")
-    return json.loads(match.group())
+    data = json.loads(match.group())
+    # Validate each note has required fields and sane values
+    for i, n in enumerate(data):
+        for field in ("note", "duration", "velocity"):
+            if field not in n:
+                raise ValueError(f"Note {i} missing field '{field}'")
+        if not (0 <= int(n["note"]) <= 127):
+            raise ValueError(f"Note {i} has out-of-range MIDI note {n['note']}")
+        if not (0.05 <= float(n["duration"]) <= 4.0):
+            raise ValueError(f"Note {i} has bad duration {n['duration']}")
+    return data
 
 def render(notes, waveform='sine'):
     fragments = []
     for n in notes:
         freq = midi_to_freq(int(n["note"]))
-        dur  = float(n["duration"])
+        dur  = max(0.05, float(n["duration"]))
         amp  = float(n["velocity"]) / 127 * 0.4
         frag = note(freq, dur, amplitude=amp, waveform=waveform)
-        fragments.append(frag)
-    # Concatenate safely — trim each fragment to its own length
-    return np.concatenate([f.flatten() for f in fragments])
+        fragments.append(frag.flatten())
+    return np.concatenate(fragments)
 
+def generate_and_play(prompt, waveform='sine', retries=3):
+    print(f"\nPrompt: {prompt}")
+    original_prompt = prompt
+    for attempt in range(1, retries + 1):
+        print(f"  Attempt {attempt}/{retries}...")
+        raw = ask_ollama(prompt)
+        print(f"  Raw response:\n  {raw[:120]}{'...' if len(raw) > 120 else ''}\n")
+        try:
+            notes = parse_json(raw)
+            print(f"  Parsed {len(notes)} notes.")
+            wave  = render(notes, waveform=waveform)
+            play(wave)
+            filename = original_prompt[:20].replace(" ", "_") + ".wav"
+            save(wave, filename)
+            return
+        except Exception as e:
+            print(f"  Error: {e}")
+            prompt = (
+                f"{original_prompt}\n\n"
+                f"Your previous attempt failed with: {e}\n"
+                f"Return ONLY a raw JSON array. No markdown, no explanation. "
+                f"Every object must have note (48-84), duration (0.1-1.0), velocity (0-127)."
+            )
+    print(f"  Failed after {retries} attempts.")
+
+# ── Prompts ───────────────────────────────────────────────────────────────────
 prompts = [
     "Compose a gentle 12-note lullaby melody in C major.",
     "Compose a 16-note tense, minor-key melody that builds in intensity.",
@@ -778,40 +771,19 @@ prompts = [
 ]
 
 for prompt in prompts:
-    raw = ask_ollama(prompt)
-    print(f"Raw response:\n{raw}\n")
-    try:
-        notes = parse_json(raw)
-        print(f"Parsed {len(notes)} notes.")
-        wave  = render(notes, waveform='sine')
-        play(wave)
-        filename = prompt[:20].replace(" ", "_") + ".wav"
-        save(wave, filename)
-    except Exception as e:
-        print(f"Error: {e}")
+    generate_and_play(prompt, waveform='sine')
 ```
 
 ### Observations
 
-**[OBSERVE]** Print the raw JSON before parsing it. Does the model always return clean
-JSON, or does it sometimes wrap it in markdown or add explanation text? What does the
-`re.sub` line do to handle that?
-
-&nbsp;
-
-&nbsp;
-
-**[OBSERVE]** Run the same prompt twice. Do you get the same melody? What does that tell
+**[OBSERVE10]** Run the same prompt twice. Do you get the same melody? What does that tell
 you about how LLMs generate sequences?
 
 &nbsp;
 
 &nbsp;
 
-### Exploration
-
-Try changing the `waveform` argument in `render()` from `'sine'` to `'sawtooth'` or
-`'square'`. The same notes, different timbre.
+**[OBSERVE11]**
 
 Now try writing your own prompt. Ask for something specific — a genre, a mood, a cultural
 style. Paste the prompt and describe what you got:
@@ -821,13 +793,6 @@ style. Paste the prompt and describe what you got:
 &nbsp;
 
 **What the model composed (describe the melody):**
-
-&nbsp;
-
-&nbsp;
-
-**[REFLECT]** The model has never heard music. It learned melody from reading text *about*
-music. What does it mean to "know" how to compose a lullaby without having ears?
 
 &nbsp;
 
@@ -1026,22 +991,7 @@ for prompt in prompts:
 
 ### Observations
 
-**[OBSERVE]** Print the raw ABC before parsing. ABC has a very specific format — headers
-must come first, note syntax is strict. Does the model get it right on the first try?
-What kinds of errors does it make?
-
-&nbsp;
-
-&nbsp;
-
-**[OBSERVE]** Compare a melody from Model 1 (JSON) to one from Model 2 (ABC). Which
-sounds more "musical"? What does ABC encoding give the model that raw note numbers don't?
-
-&nbsp;
-
-&nbsp;
-
-### Exploration
+**[OBSERVE12]**
 
 Ask Ollama for a melody in a specific cultural style. ABC notation has key signatures
 and modes (Dorian, Mixolydian, etc.) that produce different emotional flavors.
@@ -1052,7 +1002,7 @@ Try:
 "Compose a waltz melody in 3/4 time."
 ```
 
-**[OBSERVE]** Does the model understand musical modes? Does the Dorian melody actually
+Does the model understand musical modes? Does the Dorian melody actually
 sound different from a standard minor key melody?
 
 &nbsp;
@@ -1241,14 +1191,7 @@ for name, prompt in tasks:
 
 ### Observations
 
-**[OBSERVE]** Read the generated code before it runs. Does it look like Python you would
-write? Does it use the provided functions correctly, or does it invent new ones?
-
-&nbsp;
-
-&nbsp;
-
-**[OBSERVE]** Run the "generative" prompt several times. Does the model write the same
+**[OBSERVE13]** Run the "generative" prompt several times. Does the model write the same
 code each time? Does the code always work, or does it sometimes fail? Paste one error
 message you get (if any):
 
@@ -1256,15 +1199,8 @@ message you get (if any):
 
 &nbsp;
 
-**[OBSERVE]** When the code fails, read the error message carefully. Is the mistake a
-syntax error, a wrong function name, a shape mismatch? What does that tell you about
-where the model's musical knowledge breaks down?
 
-&nbsp;
-
-&nbsp;
-
-### Exploration
+**[OBSERVE14]**
 
 Write your own prompt. Be specific about what you want — the more musical structure you
 describe, the better the output tends to be.
@@ -1289,27 +1225,6 @@ Try:
 constrained the output format tightly (JSON, ABC). Model 3 gave the LLM almost complete
 freedom. What is the tradeoff between **constraint** and **expressiveness** when using
 LLMs as creative tools?
-
-&nbsp;
-
-&nbsp;
-
----
-
-## Synthesis: Comparing the Three Approaches
-
-Fill in the table based on your experience with all three models:
-
-| | Model 1 (JSON) | Model 2 (ABC) | Model 3 (Code) |
-|---|---|---|---|
-| **Reliability** (did it always work?) | | | |
-| **Musicality** (did it sound good?) | | | |
-| **Controllability** (easy to steer?) | | | |
-| **Surprise factor** (unexpected results?) | | | |
-
-**[REFLECT]** All three models use the same underlying LLM. The only difference is the
-output format you requested. What does that tell you about the role of *prompting* versus
-the role of the *model* in AI-generated output?
 
 &nbsp;
 

@@ -33,8 +33,9 @@ The strongest candidates for CS 108 specifically, given your "games & creative c
 
 
 # Daily Dose of Internet
-- Live Twitter/Reddit scraper → word cloud — pull recent posts on a topic, visualize frequency. praw + wordcloud.
+- Live Social Media/Reddit scraper → word cloud — pull recent posts on a topic, visualize frequency. praw + wordcloud.
 - Wikipedia graph — pick any topic, follow links N levels deep, draw the graph with networkx. Beautiful and surprising.
+- Any other exploring the internet models you can think of
 
 # Math made visual
 - Mandelbrot / Julia set explorer — zoom into infinite complexity. Students pick their own color map.

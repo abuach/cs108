@@ -51,11 +51,26 @@ def play_euclidean(beats, slots, bpm=120, bars=4, freq=200):
     pygame.mixer.quit()
 
 # ── Try these classic Euclidean rhythms ───────────────────────────────────────
-print("Tresillo (3,8) — Cuban son")
-play_euclidean(3, 8, bpm=120, freq=180)
+# print("Tresillo (3,8) — Cuban son")
+# play_euclidean(3, 8, bpm=120, freq=180)
 
-print("Cinquillo (5,8) — Cuban/African")
-play_euclidean(5, 8, bpm=120, freq=220)
+# print("Cinquillo (5,8) — Cuban/African")
+# play_euclidean(5, 8, bpm=120, freq=220)
 
-print("Bossa nova (3,16) — Brazilian")
-play_euclidean(3, 16, bpm=100, freq=160)
+# print("Bossa nova (3,16) — Brazilian")
+# play_euclidean(3, 16, bpm=100, freq=160)
+
+import threading
+
+def play_layer(beats, slots, bpm, bars, freq):
+    play_euclidean(beats, slots, bpm=bpm, bars=bars, freq=freq)
+
+threads = [
+    threading.Thread(target=play_layer, args=(3, 8,  120, 8, 80)),   # kick
+    threading.Thread(target=play_layer, args=(5, 8,  120, 8, 300)),  # snare
+    threading.Thread(target=play_layer, args=(7, 16, 120, 8, 800)),  # hihat
+]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
