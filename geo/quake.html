@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Earthquake Globe</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+* { box-sizing:border-box; margin:0; padding:0; }
+:root {
+  --bg:#0b0d12; --bg2:#11141c; --surface:#181c28;
+  --border:rgba(255,255,255,0.07); --text:#e2e4ec; --muted:#6b7080;
+  --red:#f87171; --orange:#f97316; --yellow:#fbbf24; --green:#34d399; --blue:#60a5fa;
+}
+body { background:var(--bg); color:var(--text); font-family:'SF Mono','Fira Code',monospace; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+#toolbar { display:flex; align-items:center; gap:12px; padding:10px 16px; background:var(--bg2); border-bottom:1px solid var(--border); flex-shrink:0; flex-wrap:wrap; }
+#toolbar h1 { font-size:13px; font-weight:600; color:var(--red); letter-spacing:.08em; text-transform:uppercase; }
+button { background:var(--red); border:none; border-radius:6px; color:#0b0d12; cursor:pointer; font-family:inherit; font-size:12px; font-weight:700; letter-spacing:.05em; padding:6px 14px; text-transform:uppercase; }
+button.sec { background:var(--surface); color:var(--muted); border:1px solid var(--border); }
+button:hover { opacity:.85; } button:disabled { opacity:.3; cursor:not-allowed; }
+select { background:var(--surface); border:1px solid var(--border); border-radius:6px; color:var(--text); font-family:inherit; font-size:12px; padding:5px 10px; outline:none; }
+label { font-size:12px; color:var(--muted); }
+#stats { font-size:11px; color:var(--muted); margin-left:auto; }
+#main { display:flex; flex:1; overflow:hidden; }
+#globe-wrap { flex:1; position:relative; overflow:hidden; cursor:grab; }
+#globe-wrap:active { cursor:grabbing; }
+svg#globe { width:100%; height:100%; }
+.country { stroke:#1a2030; stroke-width:.4; fill:#141b27; }
+.graticule { fill:none; stroke:rgba(255,255,255,0.04); stroke-width:.5; }
+.sphere { fill:#060810; }
+.eq-dot { cursor:pointer; }
+.eq-dot:hover { stroke:#fff; stroke-width:1; }
+.eq-pulse { pointer-events:none; fill:none; }
+#sidebar { width:290px; background:var(--bg2); border-left:1px solid var(--border); display:flex; flex-direction:column; flex-shrink:0; overflow:hidden; }
+#sb-header { padding:12px 16px 8px; border-bottom:1px solid var(--border); font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.1em; }
+#eq-mag { font-size:36px; font-weight:700; padding:14px 16px 0; line-height:1; }
+#eq-place { font-size:13px; color:var(--text); padding:4px 16px 0; line-height:1.4; }
+#eq-meta { font-size:11px; color:var(--muted); padding:8px 16px 0; line-height:1.9; border-top:1px solid var(--border); margin-top:10px; }
+.meta-row { display:flex; justify-content:space-between; }
+.meta-val { color:var(--text); font-weight:600; }
+#mag-bar-wrap { padding:12px 16px 0; }
+.bar-label { font-size:10px; color:var(--muted); margin-bottom:3px; }
+.bar-track { background:var(--surface); border-radius:3px; height:6px; overflow:hidden; margin-bottom:8px; }
+.bar-fill { height:100%; border-radius:3px; transition:width .4s; }
+#eq-link { padding:10px 16px; border-top:1px solid var(--border); margin-top:auto; flex-shrink:0; }
+#eq-link a { color:var(--blue); font-size:12px; text-decoration:none; }
+#eq-link a:hover { color:var(--text); }
+#legend { padding:12px 16px; border-top:1px solid var(--border); flex-shrink:0; }
+#legend-title { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; margin-bottom:6px; }
+.leg-row { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--muted); margin-bottom:4px; }
+.leg-dot { border-radius:50%; flex-shrink:0; }
+#loading { position:absolute; inset:0; background:rgba(11,13,18,.85); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; font-size:13px; color:var(--muted); z-index:10; }
+#loading.hidden { display:none; }
+.spin { width:26px; height:26px; border:2px solid var(--border); border-top-color:var(--red); border-radius:50%; animation:spin .8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+@keyframes quake-pulse {
+  0%   { r:4; opacity:.7; }
+  100% { r:28; opacity:0; }
+}
+.pulse-anim { animation:quake-pulse 2s ease-out infinite; }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <h1>🌋 Earthquake Globe</h1>
+  <label>Period:</label>
+  <select id="period-sel">
+    <option value="hour">Past Hour</option>
+    <option value="day" selected>Past 24 Hours</option>
+    <option value="week">Past 7 Days</option>
+    <option value="month">Past 30 Days</option>
+  </select>
+  <label>Min Mag:</label>
+  <select id="mag-sel">
+    <option value="all">All</option>
+    <option value="1.0">≥ 1.0</option>
+    <option value="2.5" selected>≥ 2.5</option>
+    <option value="4.5">≥ 4.5</option>
+    <option value="significant">Significant</option>
+  </select>
+  <button id="load-btn" onclick="loadQuakes()">▶ Load</button>
+  <button class="sec" onclick="toggleSpin()" id="spin-btn">⏸ Pause</button>
+  <span id="stats"></span>
+</div>
+<div id="main">
+  <div id="globe-wrap">
+    <svg id="globe"></svg>
+    <div id="loading"><div class="spin"></div><span id="load-msg">Loading…</span></div>
+  </div>
+  <div id="sidebar">
+    <div id="sb-header">Earthquake details</div>
+    <div id="eq-mag" style="color:var(--muted)">—</div>
+    <div id="eq-place" style="color:var(--muted);font-size:12px;padding-top:8px">Click any dot on the globe to see details.</div>
+    <div id="eq-meta"></div>
+    <div id="mag-bar-wrap"></div>
+    <div id="eq-link"></div>
+    <div id="legend">
+      <div id="legend-title">Magnitude scale</div>
+      <div class="leg-row"><div class="leg-dot" style="width:6px;height:6px;background:#34d399"></div>&lt; 2.5 — minor</div>
+      <div class="leg-row"><div class="leg-dot" style="width:10px;height:10px;background:#fbbf24"></div>2.5 – 4.4 — light</div>
+      <div class="leg-row"><div class="leg-dot" style="width:14px;height:14px;background:#f97316"></div>4.5 – 5.9 — moderate</div>
+      <div class="leg-row"><div class="leg-dot" style="width:18px;height:18px;background:#f87171"></div>6.0 – 6.9 — strong</div>
+      <div class="leg-row"><div class="leg-dot" style="width:22px;height:22px;background:#c026d3"></div>≥ 7.0 — major</div>
+    </div>
+  </div>
+</div>
+<script>
+const USGS = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary";
+
+let projection, path, svg, g, gQuakes;
+let spinning = true;
+let rotate   = [0, -20];
+let lastPos  = null;
+let isDragging = false;
+let quakeData  = [];
+let spinTimer;
+
+function showLoad(on, msg="Loading…") {
+  document.getElementById("loading").classList.toggle("hidden", !on);
+  document.getElementById("load-msg").textContent = msg;
+}
+
+function magColor(m) {
+  if (m < 2.5) return "#34d399";
+  if (m < 4.5) return "#fbbf24";
+  if (m < 6.0) return "#f97316";
+  if (m < 7.0) return "#f87171";
+  return "#c026d3";
+}
+
+function magRadius(m) {
+  return Math.max(3, Math.pow(2, m - 1) * 0.7);
+}
+
+async function init() {
+  showLoad(true, "Loading world map…");
+  const svgEl = document.getElementById("globe");
+  const W = svgEl.clientWidth || 700, H = svgEl.clientHeight || 600;
+  const r = Math.min(W, H) / 2 - 10;
+
+  projection = d3.geoOrthographic()
+    .scale(r).translate([W/2, H/2])
+    .rotate(rotate).clipAngle(90);
+  path = d3.geoPath().projection(projection);
+
+  svg = d3.select("#globe");
+  g   = svg.append("g");
+
+  g.append("circle").attr("class","sphere")
+    .attr("cx", W/2).attr("cy", H/2).attr("r", r);
+  g.append("path").datum(d3.geoGraticule()())
+    .attr("class","graticule").attr("d", path);
+
+  const gBase  = g.append("g").attr("id","g-countries");
+  gQuakes      = g.append("g").attr("id","g-quakes");
+
+  svg.call(d3.drag()
+    .on("start", e => { isDragging=true; lastPos=[e.x,e.y]; })
+    .on("drag",  e => {
+      if (!lastPos) return;
+      rotate[0] += (e.x - lastPos[0]) * 0.4;
+      rotate[1] -= (e.y - lastPos[1]) * 0.4;
+      rotate[1]  = Math.max(-90, Math.min(90, rotate[1]));
+      projection.rotate(rotate);
+      gBase.selectAll(".country").attr("d", path);
+      g.select(".graticule").attr("d", path);
+      redrawQuakes();
+      lastPos = [e.x, e.y];
+    })
+    .on("end", () => { isDragging=false; lastPos=null; })
+  );
+
+  spinTimer = d3.timer(() => {
+    if (!spinning || isDragging) return;
+    rotate[0] += 0.08;
+    projection.rotate(rotate);
+    gBase.selectAll(".country").attr("d", path);
+    g.select(".graticule").attr("d", path);
+    redrawQuakes();
+  });
+
+  const topo = await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json").then(r=>r.json());
+  const countries = topojson.feature(topo, topo.objects.countries);
+  gBase.selectAll(".country")
+    .data(countries.features)
+    .join("path").attr("class","country").attr("d", path);
+
+  showLoad(false);
+  await loadQuakes();
+}
+
+async function loadQuakes() {
+  const period = document.getElementById("period-sel").value;
+  const mag    = document.getElementById("mag-sel").value;
+  document.getElementById("load-btn").disabled = true;
+  showLoad(true, "Fetching USGS data…");
+
+  try {
+    const url  = `${USGS}/${mag}_${period}.geojson`;
+    const data = await fetch(url).then(r => r.json());
+    quakeData  = data.features || [];
+
+    const maxMag = d3.max(quakeData, d => d.properties.mag) || 0;
+    document.getElementById("stats").textContent =
+      `${quakeData.length} earthquakes · max M${maxMag.toFixed(1)}`;
+
+    redrawQuakes();
+    showLoad(false);
+  } catch(e) {
+    showLoad(false);
+    document.getElementById("stats").textContent = "Error: " + e.message;
+  }
+  document.getElementById("load-btn").disabled = false;
+}
+
+function redrawQuakes() {
+  gQuakes.selectAll("*").remove();
+
+  quakeData.forEach(f => {
+    const [lng, lat, depth] = f.geometry.coordinates;
+    const mag   = f.properties.mag || 0;
+    const angle = d3.geoDistance([lng, lat], [-rotate[0], -rotate[1]]);
+    if (angle > Math.PI / 2) return;
+
+    const coords = projection([lng, lat]);
+    if (!coords) return;
+    const r = magRadius(mag);
+    const c = magColor(mag);
+
+    // Pulse ring for M≥5
+    if (mag >= 5) {
+      gQuakes.append("circle").attr("class","eq-pulse pulse-anim")
+        .attr("cx", coords[0]).attr("cy", coords[1])
+        .attr("r", r)
+        .attr("stroke", c).attr("stroke-width", 1.5)
+        .style("animation-delay", (Math.random() * 2) + "s");
+    }
+
+    gQuakes.append("circle").attr("class","eq-dot")
+      .attr("cx", coords[0]).attr("cy", coords[1])
+      .attr("r", r)
+      .attr("fill", c).attr("opacity", 0.75)
+      .on("click", () => showDetails(f));
+  });
+}
+
+function showDetails(f) {
+  const p     = f.properties;
+  const mag   = p.mag?.toFixed(1) ?? "—";
+  const [lng, lat, depth] = f.geometry.coordinates;
+  const time  = new Date(p.time).toUTCString();
+  const color = magColor(p.mag || 0);
+
+  document.getElementById("eq-mag").textContent   = `M${mag}`;
+  document.getElementById("eq-mag").style.color   = color;
+  document.getElementById("eq-place").textContent = p.place || "Unknown location";
+  document.getElementById("eq-place").style.color = "var(--text)";
+
+  const maxMag = d3.max(quakeData, d => d.properties.mag) || 9;
+  document.getElementById("eq-meta").innerHTML = `
+    <div class="meta-row"><span>Time (UTC)</span><span class="meta-val" style="font-size:10px">${time}</span></div>
+    <div class="meta-row"><span>Depth</span><span class="meta-val">${depth?.toFixed(1) ?? "—"} km</span></div>
+    <div class="meta-row"><span>Lat / Lng</span><span class="meta-val">${lat.toFixed(2)}, ${lng.toFixed(2)}</span></div>
+    <div class="meta-row"><span>Status</span><span class="meta-val">${p.status || "—"}</span></div>
+    <div class="meta-row"><span>Tsunami?</span><span class="meta-val" style="color:${p.tsunami ? 'var(--red)' : 'var(--green)'}">${p.tsunami ? "YES" : "No"}</span></div>
+    <div class="meta-row"><span>Felt reports</span><span class="meta-val">${p.felt ?? 0}</span></div>
+  `;
+
+  document.getElementById("mag-bar-wrap").innerHTML = `
+    <div class="bar-label">Magnitude vs max in set (M${maxMag.toFixed(1)})</div>
+    <div class="bar-track"><div class="bar-fill" style="width:${((p.mag||0)/maxMag*100).toFixed(1)}%;background:${color}"></div></div>
+    <div class="bar-label">Depth vs 700 km max</div>
+    <div class="bar-track"><div class="bar-fill" style="width:${Math.min((depth||0)/700*100,100).toFixed(1)}%;background:var(--blue)"></div></div>
+  `;
+
+  document.getElementById("eq-link").innerHTML = p.url
+    ? `<a href="${p.url}" target="_blank">↗ Full USGS event page</a>`
+    : "";
+
+  // Snap globe to event location
+  rotate = [-lng, -lat + 10];
+  projection.rotate(rotate);
+  const gBase = svg.select("#g-countries");
+  gBase.selectAll(".country").attr("d", path);
+  svg.select(".graticule").attr("d", path);
+  redrawQuakes();
+}
+
+function toggleSpin() {
+  spinning = !spinning;
+  document.getElementById("spin-btn").textContent = spinning ? "⏸ Pause" : "▶ Spin";
+}
+
+window.addEventListener("load", init);
+</script>
+</body>
+</html>

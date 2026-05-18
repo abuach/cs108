@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>WikiGuessr</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:#0b0d12; --bg2:#11141c; --surface:#181c28; --border:rgba(255,255,255,0.07);
+  --text:#e2e4ec; --muted:#6b7080; --green:#34d399; --red:#f87171;
+  --accent:#a78bfa; --gold:#fbbf24;
+}
+body { background:var(--bg); color:var(--text); font-family:'SF Mono','Fira Code',monospace; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+#toolbar { display:flex; align-items:center; gap:12px; padding:10px 16px; background:var(--bg2); border-bottom:1px solid var(--border); flex-shrink:0; flex-wrap:wrap; }
+#toolbar h1 { font-size:13px; font-weight:600; color:var(--accent); letter-spacing:.08em; text-transform:uppercase; }
+button { background:var(--accent); border:none; border-radius:6px; color:#0b0d12; cursor:pointer; font-family:inherit; font-size:12px; font-weight:700; letter-spacing:.05em; padding:6px 14px; text-transform:uppercase; }
+button.sec { background:var(--surface); color:var(--muted); border:1px solid var(--border); }
+button:hover { opacity:.85; } button:disabled { opacity:.3; cursor:not-allowed; }
+#score-display { font-size:12px; color:var(--gold); margin-left:auto; letter-spacing:.05em; }
+#main { display:flex; flex:1; overflow:hidden; }
+#map-wrap { flex:1; position:relative; overflow:hidden; }
+svg#map { width:100%; height:100%; cursor:crosshair; }
+.country { stroke:#1e2433; stroke-width:.4; fill:#1a2035; transition:fill .15s; }
+.country.clickable:hover { fill:#263045; cursor:pointer; }
+.country.guessed-correct { fill:var(--green) !important; opacity:.7; }
+.country.guessed-wrong { fill:var(--red) !important; opacity:.5; }
+.country.answer { fill:var(--gold) !important; opacity:.9; }
+.country.dimmed { fill:#11141c; opacity:.5; }
+.graticule { fill:none; stroke:rgba(255,255,255,0.03); stroke-width:.5; }
+.target-pin { pointer-events:none; }
+#sidebar { width:320px; background:var(--bg2); border-left:1px solid var(--border); display:flex; flex-direction:column; flex-shrink:0; overflow:hidden; }
+#clue-header { padding:12px 16px 6px; border-bottom:1px solid var(--border); font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.1em; display:flex; justify-content:space-between; align-items:center; }
+#clue-number { color:var(--accent); font-weight:700; }
+#clue-box { padding:14px 16px; flex:1; overflow-y:auto; font-family:Georgia,serif; font-size:13px; color:#b0b4cc; line-height:1.8; }
+#clue-box::-webkit-scrollbar { width:4px; } #clue-box::-webkit-scrollbar-thumb { background:var(--border); }
+#clue-title { font-size:15px; font-weight:700; color:var(--text); margin-bottom:10px; display:none; }
+#feedback-box { padding:12px 16px; border-top:1px solid var(--border); min-height:60px; display:flex; flex-direction:column; gap:6px; flex-shrink:0; }
+#feedback-msg { font-size:13px; font-weight:600; }
+#feedback-dist { font-size:11px; color:var(--muted); }
+#score-bar { height:6px; background:var(--surface); border-radius:3px; overflow:hidden; margin-top:4px; }
+#score-fill { height:100%; background:var(--green); border-radius:3px; transition:width .4s; }
+#actions { padding:10px 16px; border-top:1px solid var(--border); display:flex; gap:8px; flex-shrink:0; }
+#actions button { flex:1; font-size:11px; padding:7px; }
+#results-panel { padding:14px 16px; border-top:1px solid var(--border); font-size:11px; color:var(--muted); flex-shrink:0; display:none; }
+.result-row { display:flex; justify-content:space-between; padding:2px 0; }
+.result-val { color:var(--text); font-weight:600; }
+#loading { position:absolute; inset:0; background:rgba(11,13,18,.85); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; font-size:13px; color:var(--muted); z-index:10; }
+#loading.hidden { display:none; }
+.spin { width:26px; height:26px; border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <h1>🌍 WikiGuessr</h1>
+  <button id="new-btn" onclick="newRound()">▶ New Round</button>
+  <button class="sec" id="give-up-btn" onclick="giveUp()" disabled>Give Up</button>
+  <span id="score-display">Score: 0 / 0</span>
+</div>
+<div id="main">
+  <div id="map-wrap">
+    <svg id="map" aria-label="World map for guessing"></svg>
+    <div id="loading"><div class="spin"></div><span id="load-msg">Loading map…</span></div>
+  </div>
+  <div id="sidebar">
+    <div id="clue-header">
+      <span>Wikipedia Clue</span>
+      <span id="clue-number">—</span>
+    </div>
+    <div id="clue-box">
+      <div id="clue-title"></div>
+      <div id="clue-text" style="color:var(--muted)">Press <b style="color:var(--accent)">New Round</b> to begin. You'll get a Wikipedia extract — guess the country it describes by clicking on the map.</div>
+    </div>
+    <div id="feedback-box">
+      <div id="feedback-msg"></div>
+      <div id="feedback-dist"></div>
+      <div id="score-bar"><div id="score-fill" style="width:0%"></div></div>
+    </div>
+    <div id="actions">
+      <button id="guess-btn" onclick="confirmGuess()" disabled>✓ Confirm guess</button>
+    </div>
+    <div id="results-panel">
+      <div class="result-row"><span>Article</span><span class="result-val" id="res-article">—</span></div>
+      <div class="result-row"><span>Answer</span><span class="result-val" id="res-answer">—</span></div>
+      <div class="result-row"><span>Your guess</span><span class="result-val" id="res-guess">—</span></div>
+      <div class="result-row"><span>Points</span><span class="result-val" id="res-points">—</span></div>
+    </div>
+  </div>
+</div>
+<script>
+const WP_API = "https://en.wikipedia.org/w/api.php";
+
+// Curated list of clearly geographic Wikipedia articles with known countries
+const GEO_ARTICLES = [
+  { title:"Tokyo",            country:"Japan",          lat:35.68,  lng:139.69 },
+  { title:"Cairo",            country:"Egypt",          lat:30.04,  lng:31.23  },
+  { title:"Amazon River",     country:"Brazil",         lat:-3.4,   lng:-58.5  },
+  { title:"Sahara",           country:"Algeria",        lat:23.4,   lng:5.0    },
+  { title:"Mount Everest",    country:"Nepal",          lat:27.98,  lng:86.92  },
+  { title:"Nile",             country:"Egypt",          lat:26.0,   lng:30.0   },
+  { title:"Great Wall of China", country:"China",       lat:40.43,  lng:116.57 },
+  { title:"Machu Picchu",     country:"Peru",           lat:-13.16, lng:-72.54 },
+  { title:"Siberia",          country:"Russia",         lat:60.0,   lng:100.0  },
+  { title:"Lagos",            country:"Nigeria",        lat:6.45,   lng:3.39   },
+  { title:"Ganges",           country:"India",          lat:25.3,   lng:83.0   },
+  { title:"Patagonia",        country:"Argentina",      lat:-45.0,  lng:-68.0  },
+  { title:"Fjord",            country:"Norway",         lat:60.5,   lng:6.5    },
+  { title:"Serengeti",        country:"Tanzania",       lat:-2.3,   lng:34.8   },
+  { title:"Great Barrier Reef", country:"Australia",   lat:-18.3,  lng:147.7  },
+  { title:"Gobi Desert",      country:"Mongolia",       lat:42.5,   lng:103.5  },
+  { title:"Rhine",            country:"Germany",        lat:50.9,   lng:7.0    },
+  { title:"Nile Delta",       country:"Egypt",          lat:30.8,   lng:31.0   },
+  { title:"Andes",            country:"Chile",          lat:-30.0,  lng:-69.0  },
+  { title:"Istanbul",         country:"Turkey",         lat:41.01,  lng:28.97  },
+  { title:"Mekong",           country:"Vietnam",        lat:12.0,   lng:105.0  },
+  { title:"Kilimanjaro",      country:"Tanzania",       lat:-3.07,  lng:37.35  },
+  { title:"Danube",           country:"Hungary",        lat:47.5,   lng:19.0   },
+  { title:"Havana",           country:"Cuba",           lat:23.13,  lng:-82.38 },
+  { title:"Karachi",          country:"Pakistan",       lat:24.86,  lng:67.01  },
+  { title:"Victoria Falls",   country:"Zimbabwe",       lat:-17.92, lng:25.86  },
+  { title:"Tigris",           country:"Iraq",           lat:33.3,   lng:44.4   },
+  { title:"Dead Sea",         country:"Jordan",         lat:31.5,   lng:35.5   },
+  { title:"Kraków",           country:"Poland",         lat:50.06,  lng:19.94  },
+  { title:"Cape Town",        country:"South Africa",   lat:-33.93, lng:18.42  },
+];
+
+// Country name → numeric feature id (TopoJSON countries-110m)
+const COUNTRY_NUM = {
+  "Japan":840,"Egypt":818,"Brazil":76,"Algeria":12,"Nepal":524,"China":156,
+  "Peru":604,"Russia":643,"Nigeria":566,"India":356,"Argentina":32,"Norway":578,
+  "Tanzania":834,"Australia":36,"Mongolia":496,"Germany":276,"Chile":152,
+  "Turkey":792,"Vietnam":704,"Hungary":348,"Cuba":192,"Pakistan":586,
+  "Zimbabwe":716,"Iraq":368,"Jordan":400,"Poland":616,"South Africa":710,
+};
+// Fix: Tanzania numeric = 834
+const NUM_COUNTRY = Object.fromEntries(Object.entries(COUNTRY_NUM).map(([k,v])=>[v,k]));
+
+let projection, path, svg, gCountries;
+let currentArticle = null;
+let pendingGuess   = null;
+let roundActive    = false;
+let totalScore = 0, totalRounds = 0;
+let usedIndices = new Set();
+let worldData;
+
+function showLoad(on, msg="Loading…") {
+  document.getElementById("loading").classList.toggle("hidden", !on);
+  document.getElementById("load-msg").textContent = msg;
+}
+
+async function init() {
+  showLoad(true, "Loading world map…");
+  const svgEl = document.getElementById("map");
+  const W = svgEl.clientWidth || 800, H = svgEl.clientHeight || 500;
+
+  projection = d3.geoNaturalEarth1().scale(W/6).translate([W/2, H/2]);
+  path = d3.geoPath().projection(projection);
+  svg  = d3.select("#map");
+
+  svg.append("path").datum({type:"Sphere"})
+    .attr("fill","#0d1117").attr("d", path);
+  svg.append("path").datum(d3.geoGraticule()())
+    .attr("class","graticule").attr("d", path);
+
+  gCountries = svg.append("g");
+
+  worldData = await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json").then(r=>r.json());
+  const countries = topojson.feature(worldData, worldData.objects.countries);
+
+  gCountries.selectAll(".country")
+    .data(countries.features)
+    .join("path")
+    .attr("class","country")
+    .attr("d", path)
+    .on("click", (e, d) => handleMapClick(d));
+
+  showLoad(false);
+}
+
+async function fetchExtract(title) {
+  const params = new URLSearchParams({
+    action:"query", titles:title,
+    prop:"extracts", exintro:1, exchars:600,
+    format:"json", origin:"*"
+  });
+  const resp = await fetch(`${WP_API}?${params}`);
+  const data = await resp.json();
+  const page = Object.values(data.query.pages)[0];
+  const el = document.createElement("div");
+  el.innerHTML = page.extract || "";
+  return el.textContent.trim();
+}
+
+async function newRound() {
+  if (usedIndices.size >= GEO_ARTICLES.length) usedIndices.clear();
+  let idx;
+  do { idx = Math.floor(Math.random() * GEO_ARTICLES.length); }
+  while (usedIndices.has(idx));
+  usedIndices.add(idx);
+
+  currentArticle = GEO_ARTICLES[idx];
+  pendingGuess   = null;
+  roundActive    = true;
+
+  document.getElementById("new-btn").disabled    = true;
+  document.getElementById("give-up-btn").disabled = false;
+  document.getElementById("guess-btn").disabled  = true;
+  document.getElementById("feedback-msg").textContent  = "";
+  document.getElementById("feedback-dist").textContent = "";
+  document.getElementById("score-fill").style.width    = "0%";
+  document.getElementById("results-panel").style.display = "none";
+  document.getElementById("clue-title").style.display   = "none";
+  document.getElementById("clue-number").textContent =
+    `Round ${totalRounds + 1}`;
+
+  // Reset map
+  gCountries.selectAll(".country")
+    .attr("class","country clickable")
+    .classed("guessed-correct",false).classed("guessed-wrong",false)
+    .classed("answer",false).classed("dimmed",false);
+  svg.selectAll(".target-pin").remove();
+
+  showLoad(true, `Fetching Wikipedia: "${currentArticle.title}"…`);
+  document.getElementById("clue-text").textContent = "Loading…";
+
+  const extract = await fetchExtract(currentArticle.title);
+  // Scrub the article title and country name from the text to prevent trivial answers
+  const scrubbed = extract
+    .replace(new RegExp(currentArticle.title, "gi"), "█████")
+    .replace(new RegExp(currentArticle.country, "gi"), "█████");
+
+  document.getElementById("clue-text").textContent = scrubbed;
+  showLoad(false);
+}
+
+function handleMapClick(d) {
+  if (!roundActive) return;
+  const name = NUM_COUNTRY[+d.id] || null;
+  if (!name) return;
+
+  pendingGuess = { feature: d, name };
+  gCountries.selectAll(".country")
+    .classed("dimmed", f => f !== d)
+    .classed("clickable", true);
+  gCountries.select(function(f) { return f === d ? this : null; })
+    .raise();
+
+  document.getElementById("guess-btn").disabled = false;
+  document.getElementById("feedback-msg").textContent = `Selected: ${name}`;
+  document.getElementById("feedback-msg").style.color = "var(--accent)";
+}
+
+function confirmGuess() {
+  if (!pendingGuess || !currentArticle) return;
+  roundActive = false;
+
+  const correct = pendingGuess.name === currentArticle.country;
+  const pts = correct ? 1000 : 0;
+  totalScore += pts;
+  totalRounds++;
+
+  // Reveal answer
+  const answerNum = COUNTRY_NUM[currentArticle.country];
+  gCountries.selectAll(".country")
+    .classed("dimmed", false)
+    .classed("clickable", false);
+
+  gCountries.selectAll(".country").filter(d => +d.id === answerNum)
+    .classed("answer", true);
+
+  if (!correct) {
+    gCountries.selectAll(".country").filter(d => d === pendingGuess.feature)
+      .classed("guessed-wrong", true);
+  } else {
+    gCountries.selectAll(".country").filter(d => d === pendingGuess.feature)
+      .classed("guessed-correct", true);
+  }
+
+  // Drop pin on actual location
+  const pinCoords = projection([currentArticle.lng, currentArticle.lat]);
+  if (pinCoords) {
+    svg.append("circle").attr("class","target-pin")
+      .attr("cx", pinCoords[0]).attr("cy", pinCoords[1])
+      .attr("r", 5).attr("fill","#fff").attr("stroke","#000").attr("stroke-width",1.5);
+    svg.append("text").attr("class","target-pin")
+      .attr("x", pinCoords[0]+8).attr("y", pinCoords[1]+4)
+      .attr("fill","#fff").attr("font-size","11px").attr("font-family","monospace")
+      .text(currentArticle.title);
+  }
+
+  document.getElementById("clue-title").textContent  = currentArticle.title;
+  document.getElementById("clue-title").style.display = "block";
+  document.getElementById("feedback-msg").textContent =
+    correct ? "✓ Correct!" : "✗ Wrong!";
+  document.getElementById("feedback-msg").style.color =
+    correct ? "var(--green)" : "var(--red)";
+  document.getElementById("feedback-dist").textContent =
+    `Answer: ${currentArticle.country}${correct ? "" : ` · You guessed: ${pendingGuess.name}`}`;
+  document.getElementById("score-fill").style.width =
+    (totalScore / (totalRounds * 1000) * 100) + "%";
+  document.getElementById("score-display").textContent =
+    `Score: ${totalScore} / ${totalRounds * 1000}`;
+
+  document.getElementById("results-panel").style.display = "block";
+  document.getElementById("res-article").textContent  = currentArticle.title;
+  document.getElementById("res-answer").textContent   = currentArticle.country;
+  document.getElementById("res-guess").textContent    = pendingGuess.name;
+  document.getElementById("res-points").textContent   = pts;
+  document.getElementById("res-points").style.color   = correct ? "var(--green)" : "var(--red)";
+
+  document.getElementById("guess-btn").disabled    = true;
+  document.getElementById("give-up-btn").disabled  = true;
+  document.getElementById("new-btn").disabled      = false;
+}
+
+function giveUp() {
+  pendingGuess = { name: "(gave up)", feature: null };
+  confirmGuess();
+}
+
+window.addEventListener("load", init);
+</script>
+</body>
+</html>

@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Reddit World Map</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+* { box-sizing:border-box; margin:0; padding:0; }
+:root {
+  --bg:#0b0d12; --bg2:#11141c; --surface:#181c28;
+  --border:rgba(255,255,255,0.07); --text:#e2e4ec; --muted:#6b7080;
+  --orange:#ff6314; --blue:#60a5fa; --green:#34d399; --purple:#a78bfa;
+}
+body { background:var(--bg); color:var(--text); font-family:'SF Mono','Fira Code',monospace; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+#toolbar { display:flex; align-items:center; gap:10px; padding:10px 16px; background:var(--bg2); border-bottom:1px solid var(--border); flex-shrink:0; flex-wrap:wrap; }
+#toolbar h1 { font-size:13px; font-weight:600; color:var(--orange); letter-spacing:.08em; text-transform:uppercase; }
+input[type=text] { background:var(--surface); border:1px solid var(--border); border-radius:6px; color:var(--text); font-family:inherit; font-size:13px; padding:5px 10px; outline:none; width:160px; }
+input[type=text]:focus { border-color:var(--orange); }
+button { background:var(--orange); border:none; border-radius:6px; color:#fff; cursor:pointer; font-family:inherit; font-size:12px; font-weight:700; letter-spacing:.05em; padding:6px 14px; text-transform:uppercase; }
+button.sec { background:var(--surface); color:var(--muted); border:1px solid var(--border); }
+button:hover { opacity:.85; } button:disabled { opacity:.3; cursor:not-allowed; }
+select { background:var(--surface); border:1px solid var(--border); border-radius:6px; color:var(--text); font-family:inherit; font-size:12px; padding:5px 8px; outline:none; }
+label { font-size:12px; color:var(--muted); }
+#stats { font-size:11px; color:var(--muted); margin-left:auto; }
+#main { display:flex; flex:1; overflow:hidden; }
+#map-wrap { flex:1; display:flex; flex-direction:column; overflow:hidden; position:relative; }
+svg#map { flex:1; width:100%; }
+.country { stroke:#1e2433; stroke-width:.4; transition:fill .3s; cursor:pointer; }
+.country:hover { opacity:.8; }
+.country.selected { stroke:#fff; stroke-width:1.2; }
+.graticule { fill:none; stroke:rgba(255,255,255,0.03); stroke-width:.5; }
+#word-strip { height:40px; background:var(--bg2); border-top:1px solid var(--border); flex-shrink:0; overflow:hidden; display:flex; align-items:center; padding:0 16px; gap:8px; flex-wrap:nowrap; }
+.word-chip { background:var(--surface); border:1px solid var(--border); border-radius:4px; font-size:11px; padding:3px 8px; white-space:nowrap; cursor:pointer; transition:border-color .15s; }
+.word-chip:hover { border-color:var(--orange); }
+#sidebar { width:280px; background:var(--bg2); border-left:1px solid var(--border); display:flex; flex-direction:column; flex-shrink:0; overflow:hidden; }
+#sb-header { padding:12px 16px 8px; border-bottom:1px solid var(--border); font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.1em; }
+#sb-country { font-size:16px; font-weight:700; color:var(--text); padding:12px 16px 0; }
+#sb-count { font-size:11px; color:var(--muted); padding:2px 16px 6px; }
+#sb-posts { flex:1; overflow-y:auto; padding:8px 16px; display:flex; flex-direction:column; gap:6px; }
+#sb-posts::-webkit-scrollbar { width:4px; } #sb-posts::-webkit-scrollbar-thumb { background:var(--border); }
+.post-card { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px 10px; }
+.post-title { font-size:11px; color:var(--text); line-height:1.5; }
+.post-score { font-size:10px; color:var(--orange); margin-top:3px; }
+#sb-sub-list { padding:8px 16px; border-top:1px solid var(--border); flex-shrink:0; }
+#sb-sub-title { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; margin-bottom:6px; }
+.sub-bar-row { display:flex; align-items:center; gap:6px; margin-bottom:4px; }
+.sub-name { font-size:10px; color:var(--text); width:80px; flex-shrink:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sub-bar-track { flex:1; background:var(--bg); border-radius:2px; height:5px; overflow:hidden; }
+.sub-bar-fill { height:100%; border-radius:2px; background:var(--orange); }
+.sub-count { font-size:10px; color:var(--muted); width:20px; text-align:right; }
+#legend { padding:10px 16px; border-top:1px solid var(--border); flex-shrink:0; }
+.legend-bar { height:8px; border-radius:4px; background:linear-gradient(to right, #1a2035, #1e3a5f, #f97316, #ef4444); margin-bottom:4px; }
+.legend-labels { display:flex; justify-content:space-between; font-size:10px; color:var(--muted); }
+#loading { position:absolute; inset:0; background:rgba(11,13,18,.85); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; font-size:13px; color:var(--muted); z-index:10; }
+#loading.hidden { display:none; }
+.spin { width:26px; height:26px; border:2px solid var(--border); border-top-color:var(--orange); border-radius:50%; animation:spin .8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <h1>🗺 Reddit World Map</h1>
+  <label>r/</label>
+  <input id="sub1" type="text" value="worldnews" placeholder="subreddit 1" />
+  <input id="sub2" type="text" value="news" placeholder="subreddit 2" />
+  <input id="sub3" type="text" value="geopolitics" placeholder="subreddit 3" />
+  <button id="load-btn" onclick="loadReddit()">▶ Map It</button>
+  <button class="sec" onclick="resetMap()">Reset</button>
+  <span id="stats"></span>
+</div>
+<div id="main">
+  <div id="map-wrap">
+    <svg id="map"></svg>
+    <div id="word-strip"></div>
+    <div id="loading"><div class="spin"></div><span id="load-msg">Loading map…</span></div>
+  </div>
+  <div id="sidebar">
+    <div id="sb-header">Country mentions</div>
+    <div id="sb-country" style="color:var(--muted);font-size:13px;padding-top:16px;text-align:center">Click a country</div>
+    <div id="sb-count"></div>
+    <div id="sb-posts"><p style="font-size:12px;color:var(--muted);text-align:center;margin-top:12px">Fetch subreddits then click a highlighted country.</p></div>
+    <div id="sb-sub-list" style="display:none">
+      <div id="sb-sub-title">Mentions by subreddit</div>
+    </div>
+    <div id="legend">
+      <div class="legend-bar"></div>
+      <div class="legend-labels"><span>0 mentions</span><span>many</span></div>
+    </div>
+  </div>
+</div>
+<script>
+const HEADERS = {"User-Agent":"cs108-lab/1.0"};
+
+// Country name fragments → canonical country name
+// Used to scan post titles for country mentions
+const COUNTRY_ALIASES = {
+  "United States":["united states","u.s.","u.s.a","usa","america","american","washington dc","pentagon","white house","congress"],
+  "United Kingdom":["united kingdom","u.k.","britain","british","england","england","london","scotland","wales"],
+  "China":["china","chinese","beijing","shanghai","xi jinping","ccp","prc"],
+  "Russia":["russia","russian","putin","moscow","kremlin","ukraine war"],
+  "Ukraine":["ukraine","ukrainian","kyiv","zelensky","zaporizhzhia","kharkiv"],
+  "Israel":["israel","israeli","tel aviv","netanyahu","idf","gaza","west bank"],
+  "Palestine":["palestine","palestinian","gaza","hamas","ramallah"],
+  "Iran":["iran","iranian","tehran","khamenei"],
+  "India":["india","indian","modi","delhi","mumbai","hindustan"],
+  "Germany":["germany","german","berlin","bundesrat","scholz"],
+  "France":["france","french","paris","macron","élysée"],
+  "Brazil":["brazil","brazilian","brasília","lula","são paulo"],
+  "Canada":["canada","canadian","ottawa","trudeau"],
+  "Australia":["australia","australian","canberra","sydney","melbourne"],
+  "Japan":["japan","japanese","tokyo","abe","kishida"],
+  "South Korea":["south korea","korean","seoul"],
+  "North Korea":["north korea","dprk","pyongyang","kim jong"],
+  "Mexico":["mexico","mexican","cdmx"],
+  "Turkey":["turkey","turkish","erdogan","ankara","istanbul"],
+  "Saudi Arabia":["saudi arabia","saudi","riyadh","mbs"],
+  "Pakistan":["pakistan","pakistani","islamabad"],
+  "Afghanistan":["afghanistan","afghan","kabul","taliban"],
+  "Syria":["syria","syrian","damascus","aleppo","assad"],
+  "Iraq":["iraq","iraqi","baghdad","mosul"],
+  "Nigeria":["nigeria","nigerian","lagos","abuja"],
+  "South Africa":["south africa","johannesburg","cape town","pretoria","anc"],
+  "Egypt":["egypt","egyptian","cairo","sisi"],
+  "Ethiopia":["ethiopia","ethiopian","addis ababa","tigray"],
+  "Poland":["poland","polish","warsaw"],
+  "Hungary":["hungary","hungarian","budapest","orbán"],
+  "Taiwan":["taiwan","taiwanese","taipei","tsai"],
+  "Venezuela":["venezuela","venezuelan","maduro","caracas"],
+  "Cuba":["cuba","cuban","havana"],
+  "Myanmar":["myanmar","burma","burmese","rangoon","naypyidaw"],
+};
+
+// Country → approximate centroid [lng, lat]
+const CENTROIDS = {
+  "United States":[-98,39],"United Kingdom":[-2,54],"China":[104,35],
+  "Russia":[100,60],"Ukraine":[32,49],"Israel":[35,31],"Palestine":[35,32],
+  "Iran":[53,32],"India":[79,22],"Germany":[10,51],"France":[2,46],
+  "Brazil":[-52,-10],"Canada":[-96,60],"Australia":[134,-25],"Japan":[138,36],
+  "South Korea":[128,36],"North Korea":[127,40],"Mexico":[-102,24],
+  "Turkey":[35,39],"Saudi Arabia":[45,24],"Pakistan":[68,30],
+  "Afghanistan":[67,33],"Syria":[38,35],"Iraq":[44,33],
+  "Nigeria":[8,10],"South Africa":[25,-29],"Egypt":[30,26],
+  "Ethiopia":[40,9],"Poland":[20,52],"Hungary":[19,47],"Taiwan":[121,24],
+  "Venezuela":[-66,8],"Cuba":[-80,22],"Myanmar":[96,17],
+};
+
+// Numeric TopoJSON IDs
+const COUNTRY_NUM = {
+  "United States":840,"United Kingdom":826,"China":156,"Russia":643,
+  "Ukraine":804,"Israel":376,"Palestine":275,"Iran":364,"India":356,
+  "Germany":276,"France":250,"Brazil":76,"Canada":124,"Australia":36,
+  "Japan":392,"South Korea":410,"North Korea":408,"Mexico":484,
+  "Turkey":792,"Saudi Arabia":682,"Pakistan":586,"Afghanistan":4,
+  "Syria":760,"Iraq":368,"Nigeria":566,"South Africa":710,"Egypt":818,
+  "Ethiopia":231,"Poland":616,"Hungary":348,"Taiwan":158,
+  "Venezuela":862,"Cuba":192,"Myanmar":104,
+};
+
+let mentionMap = {};   // { country: { total, bySubreddit, posts } }
+let allPosts   = [];
+let projection, path, svg, worldData;
+let selectedCountry = null;
+
+function showLoad(on, msg="Loading…") {
+  document.getElementById("loading").classList.toggle("hidden", !on);
+  document.getElementById("load-msg").textContent = msg;
+}
+
+async function init() {
+  showLoad(true, "Loading world map…");
+  const svgEl = document.getElementById("map");
+  const W = svgEl.clientWidth || 800, H = svgEl.clientHeight || 460;
+
+  projection = d3.geoNaturalEarth1().scale(W/6.2).translate([W/2, H/2]);
+  path = d3.geoPath().projection(projection);
+  svg  = d3.select("#map");
+
+  svg.append("path").datum({type:"Sphere"}).attr("fill","#0d1117").attr("d",path);
+  svg.append("path").datum(d3.geoGraticule()()).attr("class","graticule").attr("d",path);
+
+  worldData = await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json").then(r=>r.json());
+  const countries = topojson.feature(worldData, worldData.objects.countries);
+
+  svg.append("g").attr("id","g-countries")
+    .selectAll(".country")
+    .data(countries.features)
+    .join("path")
+    .attr("class","country")
+    .attr("d", path)
+    .attr("fill","#1a2035")
+    .on("click", (e,d) => selectCountry(d));
+
+  showLoad(false);
+}
+
+async function fetchSubreddit(sub) {
+  const url  = `https://www.reddit.com/r/${sub}/hot.json?limit=50`;
+  const resp = await fetch(url, {headers:HEADERS});
+  if (!resp.ok) return [];
+  const data = await resp.json();
+  return (data.data?.children || []).map(p => ({
+    title: p.data.title || "",
+    score: p.data.score || 0,
+    url:   `https://reddit.com${p.data.permalink}`,
+    sub,
+  }));
+}
+
+function countMentions(posts) {
+  const map = {};
+  posts.forEach(post => {
+    const t = post.title.toLowerCase();
+    Object.entries(COUNTRY_ALIASES).forEach(([country, aliases]) => {
+      const hit = aliases.some(a => t.includes(a));
+      if (hit) {
+        if (!map[country]) map[country] = { total:0, bySubreddit:{}, posts:[] };
+        map[country].total++;
+        map[country].bySubreddit[post.sub] = (map[country].bySubreddit[post.sub]||0) + 1;
+        if (map[country].posts.length < 8) map[country].posts.push(post);
+      }
+    });
+  });
+  return map;
+}
+
+async function loadReddit() {
+  const subs = [
+    document.getElementById("sub1").value.trim(),
+    document.getElementById("sub2").value.trim(),
+    document.getElementById("sub3").value.trim(),
+  ].filter(Boolean);
+
+  document.getElementById("load-btn").disabled = true;
+  showLoad(true, "Fetching Reddit…");
+  mentionMap = {}; allPosts = [];
+
+  for (const sub of subs) {
+    showLoad(true, `Fetching r/${sub}…`);
+    const posts = await fetchSubreddit(sub);
+    allPosts.push(...posts);
+    await new Promise(r => setTimeout(r, 150));
+  }
+
+  mentionMap = countMentions(allPosts);
+  const maxMentions = Math.max(...Object.values(mentionMap).map(v=>v.total), 1);
+
+  document.getElementById("stats").textContent =
+    `${allPosts.length} posts · ${Object.keys(mentionMap).length} countries mentioned`;
+
+  paintMap(maxMentions);
+  buildWordStrip();
+  showLoad(false);
+  document.getElementById("load-btn").disabled = false;
+}
+
+function countryColor(mentions) {
+  if (!mentions) return "#1a2035";
+  const t = Math.min(mentions / 15, 1);
+  if (t < 0.33) return d3.interpolateRgb("#1e3a5f","#2563eb")(t/0.33);
+  if (t < 0.66) return d3.interpolateRgb("#2563eb","#f97316")((t-0.33)/0.33);
+  return d3.interpolateRgb("#f97316","#ef4444")((t-0.66)/0.34);
+}
+
+function paintMap(maxMentions) {
+  svg.select("#g-countries").selectAll(".country")
+    .attr("fill", d => {
+      const name = numToName(+d.id);
+      const cnt  = mentionMap[name]?.total || 0;
+      return countryColor(cnt);
+    });
+}
+
+const numericNames = {
+  4:"Afghanistan",36:"Australia",76:"Brazil",124:"Canada",156:"China",192:"Cuba",
+  231:"Ethiopia",250:"France",276:"Germany",348:"Hungary",356:"India",364:"Iran",
+  368:"Iraq",376:"Israel",392:"Japan",404:"Kenya",408:"North Korea",410:"South Korea",
+  484:"Mexico",104:"Myanmar",566:"Nigeria",616:"Poland",682:"Saudi Arabia",710:"South Africa",
+  760:"Syria",158:"Taiwan",792:"Turkey",804:"Ukraine",826:"United Kingdom",840:"United States",
+  862:"Venezuela",275:"Palestine",818:"Egypt",586:"Pakistan",
+};
+function numToName(id) { return numericNames[id] || null; }
+
+function buildWordStrip() {
+  const strip = document.getElementById("word-strip");
+  strip.innerHTML = "";
+
+  // Top 20 words across all titles, excluding stopwords
+  const STOP = new Set(["the","a","an","and","or","but","in","on","of","to","is","it","for",
+    "with","that","this","be","are","was","has","not","by","at","from","as","have","you",
+    "they","we","he","she","i","r","u","amp","just","get","new","like","more","how","your",
+    "about","will","also","can","its","all","been","would","their","do","so","if","out",
+    "one","up","what","no","than","my","into","after","says","say","over"]);
+
+  const wc = {};
+  allPosts.forEach(p => {
+    p.title.toLowerCase().replace(/[^a-z\s]/g,"").split(/\s+/).forEach(w => {
+      if (w.length >= 4 && !STOP.has(w)) wc[w] = (wc[w]||0) + 1;
+    });
+  });
+
+  const top = Object.entries(wc).sort((a,b)=>b[1]-a[1]).slice(0,24);
+  const lbl = document.createElement("span");
+  lbl.style.cssText = "font-size:10px;color:var(--muted);white-space:nowrap;margin-right:4px";
+  lbl.textContent = "Top words:";
+  strip.appendChild(lbl);
+
+  top.forEach(([w, cnt]) => {
+    const chip = document.createElement("div");
+    chip.className = "word-chip";
+    chip.textContent = `${w} (${cnt})`;
+    chip.title = `Filter posts containing "${w}"`;
+    strip.appendChild(chip);
+  });
+}
+
+function selectCountry(d) {
+  const name = numToName(+d.id);
+  if (!name) return;
+
+  selectedCountry = name;
+  svg.select("#g-countries").selectAll(".country")
+    .classed("selected", f => f === d);
+
+  const info = mentionMap[name];
+  document.getElementById("sb-country").textContent  = name;
+  document.getElementById("sb-country").style.color  = "var(--text)";
+  document.getElementById("sb-count").textContent    = info
+    ? `${info.total} mention${info.total!==1?"s":""} across fetched subreddits`
+    : "No mentions in current fetch";
+
+  const postsDiv = document.getElementById("sb-posts");
+  if (!info || !info.posts.length) {
+    postsDiv.innerHTML = `<p style="font-size:12px;color:var(--muted);margin-top:6px">No matching posts found.</p>`;
+    document.getElementById("sb-sub-list").style.display = "none";
+    return;
+  }
+
+  postsDiv.innerHTML = "";
+  info.posts.forEach(p => {
+    const card = document.createElement("div");
+    card.className = "post-card";
+    card.innerHTML = `<div class="post-title">${p.title}</div><div class="post-score">↑ ${p.score} · r/${p.sub}</div>`;
+    card.onclick = () => window.open(p.url,"_blank");
+    postsDiv.appendChild(card);
+  });
+
+  // Sub breakdown bars
+  const subList = document.getElementById("sb-sub-list");
+  subList.style.display = "block";
+  // Remove old bars
+  subList.querySelectorAll(".sub-bar-row").forEach(el => el.remove());
+  const maxSubCnt = Math.max(...Object.values(info.bySubreddit));
+  Object.entries(info.bySubreddit).forEach(([sub, cnt]) => {
+    const row = document.createElement("div");
+    row.className = "sub-bar-row";
+    row.innerHTML = `
+      <div class="sub-name">r/${sub}</div>
+      <div class="sub-bar-track"><div class="sub-bar-fill" style="width:${(cnt/maxSubCnt*100).toFixed(0)}%"></div></div>
+      <div class="sub-count">${cnt}</div>`;
+    subList.appendChild(row);
+  });
+}
+
+function resetMap() {
+  mentionMap = {}; allPosts = [];
+  document.getElementById("stats").textContent = "";
+  document.getElementById("sb-country").textContent = "Click a country";
+  document.getElementById("sb-country").style.color = "var(--muted)";
+  document.getElementById("sb-count").textContent = "";
+  document.getElementById("sb-posts").innerHTML = `<p style="font-size:12px;color:var(--muted);text-align:center;margin-top:12px">Fetch subreddits then click a highlighted country.</p>`;
+  document.getElementById("sb-sub-list").style.display = "none";
+  document.getElementById("word-strip").innerHTML = "";
+  svg.select("#g-countries").selectAll(".country").attr("fill","#1a2035").classed("selected",false);
+}
+
+window.addEventListener("load", init);
+</script>
+</body>
+</html>

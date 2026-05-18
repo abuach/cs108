@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>News Heatmap</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0b0d12; --bg2: #11141c; --surface: #181c28;
+  --border: rgba(255,255,255,0.07); --text: #e2e4ec; --muted: #6b7080;
+  --accent: #60a5fa; --hot: #f97316; --warm: #fbbf24; --cool: #334155;
+}
+body { background: var(--bg); color: var(--text); font-family: 'SF Mono','Fira Code',monospace; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+#toolbar { display:flex; align-items:center; gap:12px; padding:10px 16px; background:var(--bg2); border-bottom:1px solid var(--border); flex-shrink:0; flex-wrap:wrap; }
+#toolbar h1 { font-size:13px; font-weight:600; color:var(--accent); letter-spacing:.08em; text-transform:uppercase; }
+button { background:var(--accent); border:none; border-radius:6px; color:#0b0d12; cursor:pointer; font-family:inherit; font-size:12px; font-weight:700; letter-spacing:.05em; padding:6px 14px; text-transform:uppercase; }
+button.sec { background:var(--surface); color:var(--muted); border:1px solid var(--border); }
+button:hover { opacity:.85; } button:disabled { opacity:.3; cursor:not-allowed; }
+select { background:var(--surface); border:1px solid var(--border); border-radius:6px; color:var(--text); font-family:inherit; font-size:12px; padding:5px 10px; outline:none; }
+#stats { font-size:11px; color:var(--muted); margin-left:auto; }
+#main { display:flex; flex:1; overflow:hidden; }
+#globe-wrap { flex:1; position:relative; overflow:hidden; cursor:grab; }
+#globe-wrap:active { cursor:grabbing; }
+svg#globe { width:100%; height:100%; }
+.country { stroke:#1e2433; stroke-width:.4; transition:opacity .2s; }
+.country:hover { opacity:.8; cursor:pointer; }
+.country.selected { stroke:#fff; stroke-width:1.2; }
+.graticule { fill:none; stroke:rgba(255,255,255,0.04); stroke-width:.5; }
+.sphere { fill:#0d1117; }
+.headline-dot { pointer-events:none; }
+#sidebar { width:300px; background:var(--bg2); border-left:1px solid var(--border); display:flex; flex-direction:column; flex-shrink:0; overflow:hidden; }
+#sb-header { padding:12px 16px 8px; border-bottom:1px solid var(--border); font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.1em; }
+#sb-country { font-size:16px; font-weight:700; color:var(--text); padding:12px 16px 0; }
+#sb-meta { font-size:11px; color:var(--muted); padding:4px 16px 10px; }
+#sb-headlines { flex:1; overflow-y:auto; padding:8px 16px; display:flex; flex-direction:column; gap:6px; }
+#sb-headlines::-webkit-scrollbar { width:4px; } #sb-headlines::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+.headline-card { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:8px 10px; cursor:pointer; transition:border-color .15s; }
+.headline-card:hover { border-color:var(--accent); }
+.hc-title { font-size:11px; color:var(--text); line-height:1.5; }
+.hc-source { font-size:10px; color:var(--muted); margin-top:3px; }
+#legend { padding:12px 16px; border-top:1px solid var(--border); flex-shrink:0; }
+.legend-bar { height:8px; border-radius:4px; background:linear-gradient(to right,#1e3a5f,#2563eb,#f97316,#ff0000); margin-bottom:4px; }
+.legend-labels { display:flex; justify-content:space-between; font-size:10px; color:var(--muted); }
+#loading { position:absolute; inset:0; background:rgba(11,13,18,.85); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; font-size:13px; color:var(--muted); z-index:10; }
+#loading.hidden { display:none; }
+.spin { width:26px; height:26px; border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+@keyframes pulse-ring { 0% { r:3; opacity:.8; } 100% { r:18; opacity:0; } }
+.pulse-out { animation:pulse-ring 1.6s ease-out infinite; fill:none; }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <h1>📰 News Heatmap</h1>
+  <label style="font-size:12px;color:var(--muted)">Topic:</label>
+  <select id="topic-sel">
+    <option value="war conflict">War / Conflict</option>
+    <option value="climate environment">Climate</option>
+    <option value="technology AI">Technology</option>
+    <option value="economy trade">Economy</option>
+    <option value="health pandemic">Health</option>
+    <option value="election politics">Politics</option>
+  </select>
+  <button id="load-btn" onclick="loadNews()">▶ Fetch</button>
+  <button class="sec" onclick="resetGlobe()">Reset</button>
+  <span id="stats"></span>
+</div>
+<div id="main">
+  <div id="globe-wrap">
+    <svg id="globe"></svg>
+    <div id="loading"><div class="spin"></div><span id="load-msg">Loading world map…</span></div>
+  </div>
+  <div id="sidebar">
+    <div id="sb-header">Country details</div>
+    <div id="sb-country" style="color:var(--muted);font-size:13px;padding-top:18px;text-align:center">Click a country</div>
+    <div id="sb-meta"></div>
+    <div id="sb-headlines"><p style="font-size:12px;color:var(--muted);text-align:center;margin-top:12px">Fetch news then click a highlighted country to see headlines.</p></div>
+    <div id="legend">
+      <div class="legend-bar"></div>
+      <div class="legend-labels"><span>0 mentions</span><span>many mentions</span></div>
+    </div>
+  </div>
+</div>
+<script>
+const GDELT = "https://api.gdeltproject.org/api/v2/doc/doc";
+const COUNTRIES_API = "https://restcountries.com/v3.1/all?fields=name,cca3,latlng,region,population";
+const WORLD_TOPO = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
+
+let projection, path, svg, g, gCountries, gDots;
+let worldData, countryMeta = {};
+let mentionMap = {};
+let selectedCcode = null;
+let headlineMap = {};
+let isDragging = false;
+let lastPos = null;
+let rotate = [0, -20];
+
+function showLoad(on, msg="Loading…") {
+  document.getElementById("loading").classList.toggle("hidden", !on);
+  document.getElementById("load-msg").textContent = msg;
+}
+
+async function init() {
+  showLoad(true, "Loading world map…");
+  const svgEl = document.getElementById("globe");
+  const W = svgEl.clientWidth || 800, H = svgEl.clientHeight || 600;
+  const r = Math.min(W, H) / 2 - 20;
+
+  projection = d3.geoOrthographic()
+    .scale(r).translate([W/2, H/2])
+    .rotate(rotate).clipAngle(90);
+  path = d3.geoPath().projection(projection);
+
+  svg = d3.select("#globe");
+  g   = svg.append("g");
+
+  g.append("circle").attr("class","sphere")
+    .attr("cx", W/2).attr("cy", H/2).attr("r", r);
+
+  g.append("path").attr("class","graticule")
+    .datum(d3.geoGraticule()()).attr("d", path);
+
+  gCountries = g.append("g").attr("id","g-countries");
+  gDots      = g.append("g").attr("id","g-dots");
+
+  // Drag to rotate
+  svg.call(d3.drag()
+    .on("start", e => { isDragging = true; lastPos = [e.x, e.y]; })
+    .on("drag",  e => {
+      if (!lastPos) return;
+      const dx = e.x - lastPos[0], dy = e.y - lastPos[1];
+      rotate[0] += dx * 0.4;
+      rotate[1] -= dy * 0.4;
+      rotate[1] = Math.max(-90, Math.min(90, rotate[1]));
+      projection.rotate(rotate);
+      gCountries.selectAll(".country").attr("d", path);
+      g.select(".graticule").attr("d", path);
+      redrawDots();
+      lastPos = [e.x, e.y];
+    })
+    .on("end", () => { isDragging = false; lastPos = null; })
+  );
+
+  // Auto-spin
+  d3.timer(elapsed => {
+    if (isDragging) return;
+    rotate[0] += 0.05;
+    projection.rotate(rotate);
+    gCountries.selectAll(".country").attr("d", path);
+    g.select(".graticule").attr("d", path);
+    redrawDots();
+  });
+
+  const [topo, meta] = await Promise.all([
+    fetch(WORLD_TOPO).then(r => r.json()),
+    fetch(COUNTRIES_API).then(r => r.json()).catch(() => [])
+  ]);
+
+  meta.forEach(c => {
+    countryMeta[c.cca3] = {
+      name: c.name.common,
+      region: c.region,
+      pop: c.population,
+      latlng: c.latlng
+    };
+  });
+
+  worldData = topo;
+  const countries = topojson.feature(topo, topo.objects.countries);
+
+  gCountries.selectAll(".country")
+    .data(countries.features)
+    .join("path")
+    .attr("class","country")
+    .attr("d", path)
+    .attr("fill", "#1a2035")
+    .on("click", (e, d) => selectCountry(d));
+
+  showLoad(false);
+}
+
+function countryColor(mentions) {
+  if (!mentions) return "#1a2035";
+  const t = Math.min(mentions / 10, 1);
+  return t < 0.5
+    ? d3.interpolateRgb("#1e3a5f", "#2563eb")(t * 2)
+    : d3.interpolateRgb("#2563eb", "#ef4444")((t - 0.5) * 2);
+}
+
+// Map TopoJSON numeric IDs → ISO alpha-3
+// TopoJSON countries-110m uses ISO numeric; we build a lookup from restcountries
+const numericToAlpha3 = {};
+
+async function loadNews() {
+  const topic = document.getElementById("topic-sel").value;
+  document.getElementById("load-btn").disabled = true;
+  showLoad(true, "Querying GDELT…");
+  mentionMap = {};
+  headlineMap = {};
+
+  try {
+    const params = new URLSearchParams({
+      query: topic,
+      mode: "artlist",
+      maxrecords: 250,
+      format: "json",
+      timespan: "24h",
+      sort: "DateDesc"
+    });
+    const resp = await fetch(`${GDELT}?${params}`);
+    const data = await resp.json();
+    const articles = data.articles || [];
+
+    document.getElementById("stats").textContent = `${articles.length} articles found`;
+
+    articles.forEach(a => {
+      // GDELT includes a sourcecountry field in ISO2 — convert to name
+      const sc = (a.sourcecountry || "").toUpperCase();
+      if (!sc) return;
+      mentionMap[sc] = (mentionMap[sc] || 0) + 1;
+      if (!headlineMap[sc]) headlineMap[sc] = [];
+      if (headlineMap[sc].length < 12)
+        headlineMap[sc].push({ title: a.title, url: a.url, source: a.domain, seendate: a.seendate });
+    });
+
+    paintCountries();
+    redrawDots();
+    showLoad(false);
+  } catch(e) {
+    showLoad(false);
+    document.getElementById("stats").textContent = "Error: " + e.message;
+  }
+  document.getElementById("load-btn").disabled = false;
+}
+
+// Build ISO2 → country feature lookup using name matching
+function iso2ToFeatureName(iso2) {
+  // Rough lookup table for common codes
+  const MAP = {
+    US:"United States",UK:"United Kingdom",GB:"United Kingdom",CN:"China",RU:"Russia",
+    DE:"Germany",FR:"France",IN:"India",BR:"Brazil",AU:"Australia",CA:"Canada",
+    JP:"Japan",KR:"South Korea",MX:"Mexico",ZA:"South Africa",NG:"Nigeria",EG:"Egypt",
+    ID:"Indonesia",PK:"Pakistan",BD:"Bangladesh",PH:"Philippines",VN:"Vietnam",
+    TR:"Turkey",IR:"Iran",SA:"Saudi Arabia",AR:"Argentina",UA:"Ukraine",PL:"Poland",
+    NL:"Netherlands",BE:"Belgium",SE:"Sweden",NO:"Norway",FI:"Finland",DK:"Denmark",
+    CH:"Switzerland",AT:"Austria",PT:"Portugal",ES:"Spain",IT:"Italy",GR:"Greece",
+    IL:"Israel",PS:"Palestine",SY:"Syria",IQ:"Iraq",AF:"Afghanistan",MM:"Myanmar",
+    ET:"Ethiopia",KE:"Kenya",TZ:"Tanzania",GH:"Ghana",TH:"Thailand",MY:"Malaysia",
+    CL:"Chile",CO:"Colombia",PE:"Peru",VE:"Venezuela",CU:"Cuba",
+  };
+  return MAP[iso2] || null;
+}
+
+function paintCountries() {
+  const countries = topojson.feature(worldData, worldData.objects.countries);
+  // Build name → feature map
+  const nameToFeature = {};
+  countries.features.forEach(f => {
+    const id = +f.id;
+    // Find cca3 by numeric id via countryMeta
+    const entry = Object.entries(countryMeta).find(([k,v]) => {
+      // TopoJSON numeric ≈ ISO 3166-1 numeric; approximate by checking name
+      return false; // handled below
+    });
+  });
+
+  // Map mentions by country name
+  const nameMentions = {};
+  Object.entries(mentionMap).forEach(([iso2, cnt]) => {
+    const name = iso2ToFeatureName(iso2);
+    if (name) nameMentions[name] = (nameMentions[name] || 0) + cnt;
+  });
+
+  // Also map via countryMeta names
+  Object.entries(countryMeta).forEach(([cca3, meta]) => {
+    const name = meta.name;
+    const iso2 = cca3ToIso2(cca3);
+    if (iso2 && mentionMap[iso2]) {
+      nameMentions[name] = (nameMentions[name] || 0) + mentionMap[iso2];
+    }
+  });
+
+  gCountries.selectAll(".country")
+    .attr("fill", d => {
+      const id = String(+d.id).padStart(3, "0");
+      const entry = Object.values(countryMeta).find(m =>
+        m.name && nameMentions[m.name]
+      );
+      // Match by feature name via restcountries lookup
+      const name = featureName(d);
+      const cnt  = nameMentions[name] || 0;
+      return countryColor(cnt);
+    });
+}
+
+function cca3ToIso2(cca3) {
+  const MAP = { USA:"US",GBR:"GB",CHN:"CN",RUS:"RU",DEU:"DE",FRA:"FR",IND:"IN",
+    BRA:"BR",AUS:"AU",CAN:"CA",JPN:"JP",KOR:"KR",MEX:"MX",ZAF:"ZA",NGA:"NG",
+    EGY:"EG",IDN:"ID",PAK:"PK",BGD:"BD",PHL:"PH",VNM:"VN",TUR:"TR",IRN:"IR",
+    SAU:"SA",ARG:"AR",UKR:"UA",POL:"PL",NLD:"NL",BEL:"BE",SWE:"SE",NOR:"NO",
+    FIN:"FI",DNK:"DK",CHE:"CH",AUT:"AT",PRT:"PT",ESP:"ES",ITA:"IT",GRC:"GR",
+    ISR:"IL",SYR:"SY",IRQ:"IQ",AFG:"AF",MMR:"MM",ETH:"ET",KEN:"KE",TZA:"TZ",
+    GHA:"GH",THA:"TH",MYS:"MY",CHL:"CL",COL:"CO",PER:"PE",VEN:"VE",CUB:"CU",
+    PSE:"PS" };
+  return MAP[cca3] || null;
+}
+
+// Numeric ISO id → country name (approximate via lookup)
+const numericNames = {
+  4:"Afghanistan",8:"Albania",12:"Algeria",24:"Angola",32:"Argentina",36:"Australia",
+  40:"Austria",50:"Bangladesh",56:"Belgium",64:"Bhutan",76:"Brazil",100:"Bulgaria",
+  104:"Myanmar",116:"Cambodia",120:"Cameroon",124:"Canada",140:"Central African Republic",
+  152:"Chile",156:"China",170:"Colombia",180:"DR Congo",188:"Costa Rica",192:"Cuba",
+  196:"Cyprus",203:"Czech Republic",208:"Denmark",231:"Ethiopia",246:"Finland",
+  250:"France",276:"Germany",288:"Ghana",300:"Greece",320:"Guatemala",332:"Haiti",
+  340:"Honduras",348:"Hungary",356:"India",360:"Indonesia",364:"Iran",368:"Iraq",
+  372:"Ireland",376:"Israel",380:"Italy",388:"Jamaica",392:"Japan",400:"Jordan",
+  404:"Kenya",408:"North Korea",410:"South Korea",414:"Kuwait",418:"Laos",422:"Lebanon",
+  434:"Libya",484:"Mexico",504:"Morocco",508:"Mozambique",516:"Namibia",524:"Nepal",
+  528:"Netherlands",554:"New Zealand",566:"Nigeria",578:"Norway",586:"Pakistan",
+  591:"Panama",598:"Papua New Guinea",604:"Peru",608:"Philippines",616:"Poland",
+  620:"Portugal",630:"Puerto Rico",634:"Qatar",642:"Romania",643:"Russia",646:"Rwanda",
+  682:"Saudi Arabia",686:"Senegal",694:"Sierra Leone",703:"Slovakia",706:"Somalia",
+  710:"South Africa",724:"Spain",144:"Sri Lanka",729:"Sudan",752:"Sweden",
+  756:"Switzerland",760:"Syria",764:"Thailand",792:"Turkey",800:"Uganda",804:"Ukraine",
+  784:"United Arab Emirates",826:"United Kingdom",840:"United States",858:"Uruguay",
+  862:"Venezuela",704:"Vietnam",887:"Yemen",894:"Zambia",716:"Zimbabwe",
+  818:"Egypt",275:"Palestine",
+};
+
+function featureName(d) {
+  return numericNames[+d.id] || "";
+}
+
+function redrawDots() {
+  gDots.selectAll("*").remove();
+  Object.entries(mentionMap).forEach(([iso2, cnt]) => {
+    const name = iso2ToFeatureName(iso2);
+    if (!name) return;
+    // Find latlng from countryMeta by name
+    const meta = Object.values(countryMeta).find(m => m.name === name);
+    if (!meta || !meta.latlng || !meta.latlng[0]) return;
+    const [lat, lng] = meta.latlng;
+    const coords = projection([lng, lat]);
+    if (!coords) return;
+    // Check if on visible hemisphere
+    const angle = d3.geoDistance([lng, lat], [-rotate[0], -rotate[1]]);
+    if (angle > Math.PI / 2) return;
+
+    const r = Math.sqrt(cnt) * 3 + 3;
+    gDots.append("circle")
+      .attr("class","headline-dot")
+      .attr("cx", coords[0]).attr("cy", coords[1])
+      .attr("r", r)
+      .attr("fill", "#f97316").attr("opacity", .5);
+    gDots.append("circle")
+      .attr("class","pulse-out")
+      .attr("cx", coords[0]).attr("cy", coords[1])
+      .attr("r", r)
+      .attr("stroke","#f97316").attr("stroke-width",1.5)
+      .style("animation-delay", Math.random() * 1.5 + "s");
+  });
+}
+
+function selectCountry(d) {
+  const name = featureName(d);
+  gCountries.selectAll(".country").classed("selected", f => f === d);
+
+  document.getElementById("sb-country").textContent = name || "Unknown";
+  document.getElementById("sb-country").style.color = "var(--text)";
+
+  // Find iso2 for this country name
+  const iso2 = Object.entries(iso2ToFeatureName.toString ? {} : {}).find(([k]) => iso2ToFeatureName(k) === name)?.[0]
+    || findIso2ByName(name);
+
+  const cnt = iso2 ? (mentionMap[iso2] || 0) : 0;
+  const meta = Object.values(countryMeta).find(m => m.name === name);
+  const pop  = meta ? (meta.pop / 1e6).toFixed(1) + "M" : "—";
+
+  document.getElementById("sb-meta").innerHTML =
+    `<span style="color:var(--muted)">Mentions: </span><b style="color:var(--hot)">${cnt}</b>` +
+    ` &nbsp;·&nbsp; Pop: ${pop}` +
+    (meta ? ` &nbsp;·&nbsp; ${meta.region}` : "");
+
+  const headlines = (iso2 && headlineMap[iso2]) || [];
+  const hDiv = document.getElementById("sb-headlines");
+  if (!headlines.length) {
+    hDiv.innerHTML = `<p style="font-size:12px;color:var(--muted);margin-top:8px">${cnt ? "Headlines not fetched for this source country." : "No mentions in current results."}</p>`;
+    return;
+  }
+  hDiv.innerHTML = "";
+  headlines.forEach(h => {
+    const card = document.createElement("div");
+    card.className = "headline-card";
+    card.innerHTML = `<div class="hc-title">${h.title}</div><div class="hc-source">${h.source} · ${h.seendate?.slice(0,8)||""}</div>`;
+    card.onclick = () => window.open(h.url, "_blank");
+    hDiv.appendChild(card);
+  });
+}
+
+function findIso2ByName(name) {
+  for (const [iso2] of Object.entries(mentionMap)) {
+    if (iso2ToFeatureName(iso2) === name) return iso2;
+  }
+  return null;
+}
+
+function resetGlobe() {
+  mentionMap = {}; headlineMap = {};
+  rotate = [0, -20];
+  document.getElementById("stats").textContent = "";
+  document.getElementById("sb-country").textContent = "Click a country";
+  document.getElementById("sb-country").style.color = "var(--muted)";
+  document.getElementById("sb-meta").textContent = "";
+  document.getElementById("sb-headlines").innerHTML =
+    `<p style="font-size:12px;color:var(--muted);text-align:center;margin-top:12px">Fetch news then click a highlighted country.</p>`;
+  gCountries.selectAll(".country").attr("fill","#1a2035").classed("selected",false);
+  gDots.selectAll("*").remove();
+}
+
+window.addEventListener("load", init);
+</script>
+</body>
+</html>
