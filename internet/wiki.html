@@ -321,12 +321,6 @@
 <div id="toolbar">
   <h1>Wiki Explorer</h1>
   <input id="seed-input" type="text" value="Octopus" placeholder="Seed article…" />
-  <label id="depth-label">Depth: <span id="depth-val">2</span></label>
-  <input id="depth-slider" type="range" min="1" max="3" value="2" step="1"
-    oninput="document.getElementById('depth-val').textContent=this.value">
-  <label id="depth-label" style="font-size:11px;color:#e2a84a">
-    ⚠ depth 3 is slow (~30–60s)
-  </label>
   <button id="start-btn" onclick="startCrawl()">▶ Crawl</button>
   <button class="secondary" onclick="resetGraph()">Reset</button>
   <span id="stats"></span>
@@ -648,8 +642,7 @@ function showLoading(on, msg="Crawling Wikipedia…") {
 }
 
 async function startCrawl() {
-  const seed  = document.getElementById("seed-input").value.trim();
-  crawlDepth  = parseInt(document.getElementById("depth-slider").value);
+  const seed = document.getElementById("seed-input").value.trim();
   if (!seed) return;
 
   resetGraph();
